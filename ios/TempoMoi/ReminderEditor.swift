@@ -161,7 +161,7 @@ struct ReminderLabel: View {
             Text(alert.date.reminderText)
         }
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color(.secondaryLabel))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(alert.reminderLabel)
     }

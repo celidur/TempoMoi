@@ -62,17 +62,16 @@ private struct SidebarRow: ViewModifier {
     let enabled: Bool
     let selected: Bool
 
+    // Sans `if` autour de `content` : une fenêtre rétrécie recréerait toutes les lignes.
     func body(content: Content) -> some View {
-        if enabled {
-            content
-                .environment(\.backgroundProminence, .standard)
-                .listRowBackground(
-                    Color(.secondarySystemGroupedBackground)
-                        .overlay { if selected { Color.accentColor.opacity(0.15) } }
-                )
-        } else {
-            content
-        }
+        content
+            .environment(\.backgroundProminence, .standard)
+            .listRowBackground(enabled ? background : nil)
+    }
+
+    private var background: some View {
+        Color(.secondarySystemGroupedBackground)
+            .overlay { if selected { Color.accentColor.opacity(0.15) } }
     }
 }
 
@@ -115,7 +114,8 @@ struct ListLabel: View {
                     }
                 }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                // Le style `.secondary` blanchit sur une ligne choisie au clavier.
+                .foregroundStyle(Color(.secondaryLabel))
                 if let reminder { ReminderLabel(alert: reminder) }
             }
         }
