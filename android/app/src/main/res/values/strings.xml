@@ -168,8 +168,8 @@
     <string name="game_rewards">Récompenses</string>
     <string name="game_study">Grosses journées d’étude</string>
     <string name="game_goal">Tâches par jour</string>
-    <string name="less">Moins</string>
-    <string name="more">Plus</string>
+    <string name="less">Moins : %1$s</string>
+    <string name="more">Plus : %1$s</string>
     <string name="routine_in_game">Compte dans le jeu</string>
     <string name="list_in_game">Compter tous les éléments dans le jeu</string>
     <string name="list_in_game_text">Les éléments avec un rappel comptent toujours.</string>
@@ -225,5 +225,76 @@
         <item quantity="one">Le boss vous a mangé %d point.</item>
         <item quantity="many">Le boss vous a mangé %d points.</item>
         <item quantity="other">Le boss vous a mangé %d points.</item>
+    </plurals>
+    <string name="game_map">Carte</string>
+    <string name="game_map_text">Dépensez vos points pour avancer de zone en zone.</string>
+    <string name="game_step_cost">Prix d’un pas, en points</string>
+    <string name="game_guardians">Gardiens de zone</string>
+    <string name="game_guardians_text">Un gardien à battre en plusieurs jours, à la fin de chaque zone.</string>
+    <string name="game_stronger">Boss plus forts en avançant</string>
+    <string name="game_stronger_text">Une tâche de plus par zone, trois au maximum.</string>
+    <string name="game_loot">Butins surprises</string>
+    <string name="game_loot_text">Un boss battu laisse parfois un cadeau.</string>
+    <string name="game_focus">Minuteur de concentration</string>
+    <string name="game_focus_minutes">Durée d’une séance, en minutes</string>
+    <string name="game_companion">Compagnon</string>
+    <string name="companion">Compagnon</string>
+    <string name="companion_grown">Il a fini de grandir.</string>
+    <string name="gear">Équipement</string>
+    <string name="gear_glasses">Lunettes</string>
+    <string name="gear_hat">Chapeau de paille</string>
+    <string name="gear_cape">Cape</string>
+    <string name="gear_sword">Épée</string>
+    <string name="gear_crown">Couronne</string>
+    <string-array name="zones">
+        <item>Prairie des Débuts</item>
+        <item>Forêt des Distractions</item>
+        <item>Marais de la Flemme</item>
+        <item>Montagnes du Report</item>
+        <item>Volcan du Dernier Moment</item>
+        <item>Château de la Procrastination</item>
+    </string-array>
+    <string name="zone_beyond">Château, étage %1$d</string>
+    <string name="map_step">Étape %1$d sur %2$d</string>
+    <string name="map_advance">Avancer, %1$s</string>
+    <string name="map_advanced">Un pas de plus !</string>
+    <string name="guardian_reward">Il garde %1$s.</string>
+    <string name="guardian_beaten">Gardien battu, la voie est libre.</string>
+    <string name="loot_shield">Butin : un bouclier contre la prochaine morsure.</string>
+    <string name="loot_potion">Butin : une potion, un coup d’avance demain.</string>
+    <string name="loot_shielded">Un bouclier protège vos points aujourd’hui.</string>
+    <string name="loot_head_start">La potion d’hier vous donne un coup d’avance.</string>
+    <string name="focus">Séance de concentration</string>
+    <string name="focus_text">%1$d minutes sans interruption rapportent %2$s.</string>
+    <string name="focus_start">Démarrer</string>
+    <string name="focus_running">Les points arrivent à la fin.</string>
+    <string name="focus_cancel">Abandonner</string>
+    <string name="focus_ended">Séance terminée</string>
+    <string name="focus_ended_text">Vos points sont arrivés. Faites une pause.</string>
+    <string name="focus_silent">La fin de la séance ne sonnera pas : les notifications sont désactivées.</string>
+    <plurals name="companion_hatch">
+        <item quantity="one">Encore %d tâche avant l’éclosion.</item>
+        <item quantity="many">Encore %d tâches avant l’éclosion.</item>
+        <item quantity="other">Encore %d tâches avant l’éclosion.</item>
+    </plurals>
+    <plurals name="companion_grow">
+        <item quantity="one">Encore %d tâche pour grandir.</item>
+        <item quantity="many">Encore %d tâches pour grandir.</item>
+        <item quantity="other">Encore %d tâches pour grandir.</item>
+    </plurals>
+    <plurals name="guardian_left">
+        <item quantity="one">Un gardien barre la route : encore %d tâche.</item>
+        <item quantity="many">Un gardien barre la route : encore %d tâches.</item>
+        <item quantity="other">Un gardien barre la route : encore %d tâches.</item>
+    </plurals>
+    <plurals name="loot_treasure">
+        <item quantity="one">Butin : %d point de plus.</item>
+        <item quantity="many">Butin : %d points de plus.</item>
+        <item quantity="other">Butin : %d points de plus.</item>
+    </plurals>
+    <plurals name="focus_done">
+        <item quantity="one">%d séance terminée aujourd’hui.</item>
+        <item quantity="many">%d séances terminées aujourd’hui.</item>
+        <item quantity="other">%d séances terminées aujourd’hui.</item>
     </plurals>
 </resources>

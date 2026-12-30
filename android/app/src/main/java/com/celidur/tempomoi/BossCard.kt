@@ -44,9 +44,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import uniffi.tempomoi_ffi.Bite
 import uniffi.tempomoi_ffi.Game
+import uniffi.tempomoi_ffi.Loot
 
 /** Du lundi au dimanche, comme dans docs/INTERFACE.md. */
-private val bossColors =
+val bossColors =
     listOf(0xFFC9184A, 0xFF0A9396, 0xFFD00000, 0xFF5A189A, 0xFFBC4749, 0xFF3D5A80, 0xFF7B2CBF).map(::Color)
 
 val Game.left: Int get() = (goalToday.toInt() - doneToday.toInt()).coerceAtLeast(0)
@@ -95,12 +96,30 @@ fun BossCard(game: Game, modifier: Modifier = Modifier, compact: Boolean = false
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (!compact) game.lootText()?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         }
     }
     val (shape, color) = MaterialTheme.shapes.large to MaterialTheme.colorScheme.surfaceContainer
     if (onClick == null) Surface(modifier.fillMaxWidth(), shape, color, content = content)
     else Surface(onClick, modifier.fillMaxWidth(), shape = shape, color = color, content = content)
+}
+
+/** Ce que le boss a laissé, ou ce que gardent les butins d'avant. */
+@Composable
+private fun Game.lootText(): String? {
+    val loot = loot ?: return null
+    return when (loot.found) {
+        Loot.TREASURE -> loot.treasure.toInt().let { pluralStringResource(R.plurals.loot_treasure, it, it) }
+        Loot.SHIELD -> stringResource(R.string.loot_shield)
+        Loot.POTION -> stringResource(R.string.loot_potion)
+        null -> when {
+            defeated -> null
+            settings.losses && loot.shields > 0u -> stringResource(R.string.loot_shielded)
+            loot.headStart -> stringResource(R.string.loot_head_start)
+            else -> null
+        }
+    }
 }
 
 /** Tremble quand une tâche de plus est faite, même si elle l'a été sur un autre écran. */
@@ -146,10 +165,10 @@ private fun Boss(game: Game, modifier: Modifier) {
     }
 }
 
-private val ink = Color(0xFF231942)
+val ink = Color(0xFF231942)
 
 /** Dessin dans un carré de 100 sur 100. */
-private fun DrawScope.drawBoss(color: Color, beaten: Boolean, tired: Boolean) = scale(size.minDimension / 100, Offset.Zero) {
+fun DrawScope.drawBoss(color: Color, beaten: Boolean, tired: Boolean) = scale(size.minDimension / 100, Offset.Zero) {
     val line = Stroke(4f, cap = StrokeCap.Round)
     val horns = Path().apply {
         moveTo(20f, 36f); quadraticTo(8f, 18f, 20f, 6f); quadraticTo(28f, 18f, 40f, 24f); close()

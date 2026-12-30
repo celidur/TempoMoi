@@ -244,6 +244,39 @@ class Reminders(private val app: Application, private val ringer: Ringer) {
         scheduled = slots to exact
     }
 
+    /** Prévient à la fin d'une séance de concentration, ou plus du tout si `at` est `null`. */
+    @SuppressLint("MissingPermission")
+    fun scheduleFocusEnd(at: Long?) {
+        val intent = PendingIntent.getBroadcast(
+            app,
+            0,
+            Intent(app, AlertReceiver::class.java).setAction(AlertReceiver.FOCUS_END),
+            IMMUTABLE,
+        )
+        when {
+            at == null -> alarms.cancel(intent)
+            exactAllowed -> alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+            else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showFocusEnd() {
+        if (!notificationsAllowed) return
+        createChannels()
+        val notification = NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_bell)
+            .setColor(app.getColor(R.color.launcher_background))
+            .setContentTitle(app.getString(R.string.focus_ended))
+            .setContentText(app.getString(R.string.focus_ended_text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openApp())
+            .build()
+        notifications.notify(FOCUS_TAG, NOTIFICATION_ID, notification)
+    }
+
     private fun alarm(slot: Int, flag: Int): PendingIntent? = PendingIntent.getBroadcast(
         app,
         slot,
@@ -357,6 +390,7 @@ class Reminders(private val app: Application, private val ringer: Ringer) {
         const val NOTIFICATION_ID = 1
         private const val IMMUTABLE = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         private const val TAG = "Reminders"
+        const val FOCUS_TAG = "focus"
         private const val CATCH_UP_LIMIT = 1_000u
         private val RINGING = 10.minutes.inWholeMilliseconds
         private val CATCH_UP = 7.days.inWholeMilliseconds

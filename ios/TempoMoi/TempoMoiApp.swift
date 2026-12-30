@@ -70,6 +70,7 @@ struct RootView: View {
                 case .item(let item): ItemEditor(model: model, item: item)
                 case .newReward: RewardEditor(model: model, reward: nil)
                 case .reward(let reward): RewardEditor(model: model, reward: reward)
+                case .companion: CompanionEditor(model: model)
                 case .settings: SettingsEditor(model: model)
                 case .reminder(let list): ReminderSheet(model: model, list: list)
                 }

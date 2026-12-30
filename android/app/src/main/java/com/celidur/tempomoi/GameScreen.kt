@@ -54,6 +54,7 @@ import uniffi.tempomoi_ffi.Reward
 @Composable
 fun GameScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var dressing by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
@@ -76,7 +77,9 @@ fun GameScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState)
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item("points") {
-                Text(
+                val companion = game.companion
+                if (companion != null) CompanionHeader(companion, game.points.toInt()) { dressing = true }
+                else Text(
                     points(game.points.toInt()),
                     Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.displaySmall,
@@ -84,6 +87,8 @@ fun GameScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState)
                 )
             }
             if (game.settings.boss) item("boss") { BossCard(game) }
+            game.map?.let { map -> item("map") { MapCard(map, game.companion, model::advance) } }
+            game.focus?.let { focus -> item("focus") { FocusCard(focus, model) } }
             if (game.studyToday || (game.settings.study && !game.defeated)) item("study") {
                 StudyCard(game, model::startStudyDay)
             }
@@ -109,6 +114,9 @@ fun GameScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState)
                 }
             }
         }
+    }
+    if (dressing) state.game?.let { game ->
+        game.companion?.let { CompanionSheet(it, game.points, model) { dressing = false } }
     }
     if (adding) RewardSheet(null, model) { adding = false }
     state.rewards.find { it.id == editing }?.let { RewardSheet(it, model) { editing = null } }
@@ -206,29 +214,49 @@ private fun RewardSheet(reward: Reward?, model: AppViewModel, onDismiss: () -> U
 fun GameSettingsForm(settings: GameSettings, onChange: (GameSettings) -> Unit) = Column {
     SwitchRow(R.string.game_mode, settings.enabled, R.string.game_mode_text) { onChange(settings.copy(enabled = it)) }
     if (!settings.enabled) return@Column
+    StepperRow(R.string.game_goal, settings.goal, 1, 1..20) { onChange(settings.copy(goal = it)) }
     SwitchRow(R.string.game_boss, settings.boss) { onChange(settings.copy(boss = it)) }
-    if (settings.boss) SwitchRow(R.string.game_losses, settings.losses, R.string.game_losses_text) {
-        onChange(settings.copy(losses = it))
+    if (settings.boss) {
+        SwitchRow(R.string.game_losses, settings.losses, R.string.game_losses_text) {
+            onChange(settings.copy(losses = it))
+        }
+        SwitchRow(R.string.game_loot, settings.loot, R.string.game_loot_text) { onChange(settings.copy(loot = it)) }
+    }
+    SwitchRow(R.string.game_map, settings.map, R.string.game_map_text) { onChange(settings.copy(map = it)) }
+    if (settings.map) {
+        StepperRow(R.string.game_step_cost, settings.stepCost, 50, 50..500) { onChange(settings.copy(stepCost = it)) }
+        SwitchRow(R.string.game_guardians, settings.guardians, R.string.game_guardians_text) {
+            onChange(settings.copy(guardians = it))
+        }
+        if (settings.boss) SwitchRow(R.string.game_stronger, settings.stronger, R.string.game_stronger_text) {
+            onChange(settings.copy(stronger = it))
+        }
+    }
+    SwitchRow(R.string.game_focus, settings.focus) { onChange(settings.copy(focus = it)) }
+    if (settings.focus) StepperRow(R.string.game_focus_minutes, settings.focusMinutes, 5, 5..60) {
+        onChange(settings.copy(focusMinutes = it))
     }
     SwitchRow(R.string.game_rewards, settings.rewards) { onChange(settings.copy(rewards = it)) }
     SwitchRow(R.string.game_study, settings.study) { onChange(settings.copy(study = it)) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.game_goal), Modifier.weight(1f))
-        val less = stringResource(R.string.less)
-        val more = stringResource(R.string.more)
-        TextButton(
-            { onChange(settings.copy(goal = settings.goal - 1u)) },
-            Modifier.semantics { contentDescription = less },
-            enabled = settings.goal > 1u,
-        ) { Text("−", style = MaterialTheme.typography.titleLarge) }
-        Text(settings.goal.toString(), style = MaterialTheme.typography.titleMedium)
-        TextButton(
-            { onChange(settings.copy(goal = settings.goal + 1u)) },
-            Modifier.semantics { contentDescription = more },
-            enabled = settings.goal < 20u,
-        ) { Text("+", style = MaterialTheme.typography.titleLarge) }
-    }
+    SwitchRow(R.string.game_companion, settings.companion) { onChange(settings.copy(companion = it)) }
 }
+
+@Composable
+private fun StepperRow(label: Int, value: UInt, step: Int, range: IntRange, onChange: (UInt) -> Unit) =
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val name = stringResource(label)
+        Text(name, Modifier.weight(1f))
+        for ((sign, action) in listOf("−" to R.string.less, "+" to R.string.more)) {
+            val next = value.toInt() + if (sign == "+") step else -step
+            val description = stringResource(action, name)
+            if (sign == "+") Text(value.toString(), style = MaterialTheme.typography.titleMedium)
+            TextButton(
+                { onChange(next.toUInt()) },
+                Modifier.semantics { contentDescription = description },
+                enabled = next in range,
+            ) { Text(sign, style = MaterialTheme.typography.titleLarge) }
+        }
+    }
 
 @Composable
 fun SwitchRow(label: Int, checked: Boolean, text: Int? = null, onChange: (Boolean) -> Unit) = Row(

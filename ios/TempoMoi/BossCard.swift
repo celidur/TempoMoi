@@ -37,7 +37,6 @@ struct BossCard: View {
     let game: Game
     /// Plus petite en haut d'une liste.
     var compact = false
-    @ScaledMetric private var barHeight = 6
 
     var body: some View {
         let boss = Boss(rawValue: game.boss) ?? .monday
@@ -47,7 +46,7 @@ struct BossCard: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(boss.name).font(.headline)
-                if !game.defeated { life }
+                if !game.defeated { LifeBar(left: game.left, total: Int(game.goalToday)) }
                 Group {
                     if !game.defeated {
                         Text("Encore \(game.left) tâches pour le battre.")
@@ -64,6 +63,7 @@ struct BossCard: View {
                         .font(.subheadline)
                         .foregroundStyle(ListColor.red.color)
                 }
+                if !compact { lootText?.font(.subheadline) }
             }
             Spacer(minLength: 0)
         }
@@ -71,15 +71,35 @@ struct BossCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Le texte dit déjà combien de tâches il reste.
-    private var life: some View {
+    /// Ce que le boss a laissé, ou ce que gardent les butins d'avant.
+    private var lootText: Text? {
+        guard let loot = game.loot else { return nil }
+        switch loot.found {
+        case .treasure: return Text("Butin : \(Int(loot.treasure)) points de plus.")
+        case .shield: return Text("Butin : un bouclier contre la prochaine morsure.")
+        case .potion: return Text("Butin : une potion, un coup d’avance demain.")
+        case nil:
+            if game.defeated { return nil }
+            if game.settings.losses, loot.shields > 0 { return Text("Un bouclier protège vos points aujourd’hui.") }
+            return loot.headStart ? Text("La potion d’hier vous donne un coup d’avance.") : nil
+        }
+    }
+}
+
+/// Muette : le texte à côté dit déjà combien de tâches il reste.
+struct LifeBar: View {
+    let left: Int
+    let total: Int
+    @ScaledMetric private var height = 6
+
+    var body: some View {
         GeometryReader { area in
             Capsule().fill(Color(.systemGray5))
             Capsule()
                 .fill(ListColor.red.color)
-                .frame(width: area.size.width * CGFloat(game.left) / CGFloat(max(1, game.goalToday)))
+                .frame(width: area.size.width * CGFloat(left) / CGFloat(max(1, total)))
         }
-        .frame(height: barHeight)
+        .frame(height: height)
         .accessibilityHidden(true)
     }
 }
@@ -119,7 +139,7 @@ private struct BossFigure: View {
     var body: some View {
         Canvas { context, size in
             context.scaleBy(x: size.width / 100, y: size.height / 100)
-            draw(in: context)
+            BossDrawing(color: boss.color, beaten: beaten, tired: tired).draw(in: context)
         }
         .keyframeAnimator(initialValue: 0.0, trigger: strikes) { figure, shift in
             figure.offset(x: shift).rotationEffect(.degrees(shift))
@@ -153,9 +173,15 @@ private struct BossFigure: View {
         }
         seen = done
     }
+}
+
+struct BossDrawing {
+    let color: Color
+    let beaten: Bool
+    let tired: Bool
 
     /// Dessin dans un carré de 100 sur 100.
-    private func draw(in context: GraphicsContext) {
+    func draw(in context: GraphicsContext) {
         let ink = Color(hex: 0x231942)
         let round = StrokeStyle(lineWidth: 4, lineCap: .round)
         let horns = Path { path in
@@ -182,7 +208,7 @@ private struct BossFigure: View {
             path.addCurve(
                 to: CGPoint(x: 50, y: 18), control1: CGPoint(x: 10, y: 34), control2: CGPoint(x: 24, y: 18))
         }
-        context.fill(body, with: .color(boss.color))
+        context.fill(body, with: .color(color))
 
         for (x, inward) in [(35.0, 1.0), (65.0, -1.0)] {
             if beaten {

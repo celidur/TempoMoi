@@ -5,11 +5,12 @@ import Testing
 /// Mode jeu, avec le vrai cœur Rust.
 @MainActor
 struct GameTests {
+    private let center = FakeAlertCenter()
     private let model: AppModel
 
     init() {
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/test.db")
-        model = AppModel(database: Database(url: url), alertCenter: FakeAlertCenter())
+        model = AppModel(database: Database(url: url), alertCenter: center)
     }
 
     @Test func staysOffUntilChosen() async {
@@ -92,7 +93,77 @@ struct GameTests {
         #expect(model.rewards.count == 4)
     }
 
+    @Test func pointsMoveTheCompanionOnTheMap() async throws {
+        await earn(tasks: 20)
+        #expect(model.game?.points == 240)
+        model.tab = .game
+        await model.advance().value
+        #expect(model.errorMessage == nil)
+        #expect(model.game?.points == 40)
+        #expect(model.game?.map?.step == 1)
+        #expect(model.game?.map?.canAdvance == false)
+        await model.advance().value
+        #expect(model.errorMessage != nil)
+        await model.undoLast()?.value
+        #expect(model.game?.points == 240)
+        #expect(model.game?.map?.step == 0)
+    }
+
+    @Test func theCompanionIsNamedAndDressed() async throws {
+        await earn(tasks: 20)
+        model.sheet = .companion
+        await model.buyGear("glasses").value
+        #expect(model.sheet != nil)
+        await model.setCompanion(name: "Pixel", color: "green").value
+        #expect(model.sheet == nil)
+        let companion = try #require(model.game?.companion)
+        #expect(companion.name == "Pixel" && companion.color == "green")
+        #expect(companion.gear.filter(\.worn).map(\.id) == ["glasses"])
+        #expect(model.game?.points == 140)
+        await model.wearGear("glasses", worn: false).value
+        let glasses = model.game?.companion?.gear.first { $0.id == "glasses" }
+        #expect(glasses?.owned == true && glasses?.worn == false)
+    }
+
+    @Test func aFocusSessionPaysAtTheEnd() async throws {
+        await play()
+        #expect(await model.startFocus().value == true)
+        let end = try #require(center.focusEnd)
+        #expect(abs(end.timeIntervalSinceNow - 25 * 60) < 60)
+        #expect(model.game?.points == 0)
+        // Aussi à cheval sur la remise à zéro : seuls les points comptent ici.
+        model.clock = { end.addingTimeInterval(1) }
+        await model.load().value
+        #expect(model.game?.points == 10)
+        #expect(model.game?.focus?.endsAt == nil)
+    }
+
+    @Test func aFocusSessionCanBeCancelledOrSilent() async throws {
+        await play()
+        center.allowed = false
+        #expect(await model.startFocus().value == false)
+        #expect(center.focusEnd != nil)
+        await model.cancelFocus().value
+        #expect(center.focusEnd == nil)
+        #expect(model.game?.focus?.endsAt == nil)
+    }
+
+    @Test func everyPartCanBeTurnedOff() async throws {
+        await play()
+        var settings = try #require(model.game?.settings)
+        (settings.map, settings.focus, settings.loot, settings.companion) = (false, false, false, false)
+        await model.setDayStart(minutes: model.dayStart, game: settings).value
+        let game = try #require(model.game)
+        #expect(game.map == nil && game.focus == nil && game.loot == nil && game.companion == nil)
+    }
+
     // MARK: Outils
+
+    private func earn(tasks: Int) async {
+        await play()
+        try? await makeRoutine(count: tasks)
+        for _ in 0..<tasks { await toggleFirst() }
+    }
 
     private func play() async {
         await model.load().value

@@ -18,6 +18,9 @@ final class FakeAlertCenter: AlertCenter {
     func requestAlarms() async -> Bool { alarmsAllowed }
     func removeDelivered(_ identifier: String) { removed.append(identifier) }
     func requestAuthorization() async -> Bool { allowed }
+
+    private(set) var focusEnd: Date?
+    func scheduleFocusEnd(at date: Date?) async { focusEnd = date }
 }
 
 @MainActor

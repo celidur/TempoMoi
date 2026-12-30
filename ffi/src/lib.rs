@@ -108,6 +108,19 @@ pub struct GameSettings {
     pub study: bool,
     /// Tâches à faire pour battre le boss, de 1 à 20.
     pub goal: u32,
+    pub map: bool,
+    /// Prix d'un pas sur la carte, de 50 à 500.
+    pub step_cost: u32,
+    /// Un gardien barre la sortie de chaque zone.
+    pub guardians: bool,
+    /// Une tâche de plus par zone pour battre le boss, trois au plus.
+    pub stronger: bool,
+    /// Un boss battu laisse parfois un butin.
+    pub loot: bool,
+    pub focus: bool,
+    /// Durée d'une séance de concentration, de 5 à 60.
+    pub focus_minutes: u32,
+    pub companion: bool,
 }
 
 /// La partie en cours.
@@ -127,6 +140,83 @@ pub struct Game {
     pub rewards_locked: bool,
     /// Points mangés que l'utilisateur n'a pas encore vus.
     pub bite: Option<Bite>,
+    /// `None` si la carte est désactivée, comme les trois champs suivants.
+    pub map: Option<GameMap>,
+    pub loot: Option<LootBag>,
+    pub focus: Option<Focus>,
+    pub companion: Option<Pet>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GameMap {
+    /// À partir de 0. Les six premières ont un nom.
+    pub zone: u32,
+    /// Place dans la zone, de 0 à `steps - 1`.
+    pub step: u32,
+    pub steps: u32,
+    pub step_cost: u32,
+    /// Présent sur la dernière case de la zone, même battu.
+    pub guardian: Option<Guardian>,
+    /// Assez de points, et pas de gardien debout.
+    pub can_advance: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Guardian {
+    /// Tâches encore à faire pour le battre, sur autant de jours qu'il faut.
+    pub left: u32,
+    pub life: u32,
+    pub reward: u32,
+}
+
+#[derive(Debug, Clone, Copy, uniffi::Enum)]
+pub enum Loot {
+    /// Des points en plus.
+    Treasure,
+    /// Évite la prochaine morsure.
+    Shield,
+    /// Un coup d'avance sur le boss du lendemain.
+    Potion,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct LootBag {
+    /// Laissé par le boss du jour.
+    pub found: Option<Loot>,
+    pub treasure: u32,
+    pub shields: u32,
+    /// La potion d'hier donne un coup d'avance aujourd'hui.
+    pub head_start: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Focus {
+    pub minutes: u32,
+    pub points: u32,
+    /// Fin de la séance en cours.
+    pub ends_at: Option<i64>,
+    pub done_today: u32,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Pet {
+    /// Vide tant que l'utilisateur ne l'a pas nommé.
+    pub name: String,
+    /// Une couleur de liste.
+    pub color: String,
+    /// 0 : œuf, 1 : petit, 2 : grand.
+    pub stage: u8,
+    /// Tâches encore à faire avant de grandir.
+    pub next_stage: Option<u32>,
+    pub gear: Vec<Gear>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Gear {
+    pub id: String,
+    pub cost: u32,
+    pub owned: bool,
+    pub worn: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -431,6 +521,46 @@ impl Store {
     pub fn cancel_purchase(&self, purchase_id: String) -> Result<()> {
         Ok(self.lock().cancel_purchase(&purchase_id)?)
     }
+
+    /// Achète un pas sur la carte.
+    pub fn advance(&self, time_zone: String, now_millis: i64) -> Result<()> {
+        Ok(self.lock().advance(&time_zone, now_millis)?)
+    }
+
+    /// Revient d'un pas et rend les points. Impossible après avoir battu le gardien de la case.
+    pub fn undo_advance(&self) -> Result<()> {
+        Ok(self.lock().undo_advance()?)
+    }
+
+    /// Renvoie la fin de la séance. Les points arrivent alors, au prochain appel de `game`.
+    pub fn start_focus(&self, time_zone: String, now_millis: i64) -> Result<i64> {
+        Ok(self.lock().start_focus(&time_zone, now_millis)?)
+    }
+
+    /// Arrête la séance en cours, sans points.
+    pub fn cancel_focus(&self) -> Result<()> {
+        Ok(self.lock().cancel_focus()?)
+    }
+
+    /// Un nom vide revient au nom par défaut de l'app.
+    pub fn set_companion(&self, name: String, color: String) -> Result<()> {
+        Ok(self.lock().set_companion(&name, &color)?)
+    }
+
+    /// Achète un objet et le met au compagnon.
+    pub fn buy_gear(&self, id: String, time_zone: String, now_millis: i64) -> Result<()> {
+        Ok(self.lock().buy_gear(&id, &time_zone, now_millis)?)
+    }
+
+    /// Annule un achat et rend les points.
+    pub fn return_gear(&self, id: String) -> Result<()> {
+        Ok(self.lock().return_gear(&id)?)
+    }
+
+    /// Met ou retire un objet acheté. Le mettre retire celui de la même place.
+    pub fn wear_gear(&self, id: String, worn: bool) -> Result<()> {
+        Ok(self.lock().wear_gear(&id, worn)?)
+    }
 }
 
 impl From<core::Error> for StoreError {
@@ -532,13 +662,43 @@ impl From<core::Alert> for Alert {
 
 impl From<core::GameSettings> for GameSettings {
     fn from(g: core::GameSettings) -> Self {
-        Self { enabled: g.enabled, boss: g.boss, losses: g.losses, rewards: g.rewards, study: g.study, goal: g.goal }
+        Self {
+            enabled: g.enabled,
+            boss: g.boss,
+            losses: g.losses,
+            rewards: g.rewards,
+            study: g.study,
+            goal: g.goal,
+            map: g.map,
+            step_cost: g.step_cost,
+            guardians: g.guardians,
+            stronger: g.stronger,
+            loot: g.loot,
+            focus: g.focus,
+            focus_minutes: g.focus_minutes,
+            companion: g.companion,
+        }
     }
 }
 
 impl From<GameSettings> for core::GameSettings {
     fn from(g: GameSettings) -> Self {
-        Self { enabled: g.enabled, boss: g.boss, losses: g.losses, rewards: g.rewards, study: g.study, goal: g.goal }
+        Self {
+            enabled: g.enabled,
+            boss: g.boss,
+            losses: g.losses,
+            rewards: g.rewards,
+            study: g.study,
+            goal: g.goal,
+            map: g.map,
+            step_cost: g.step_cost,
+            guardians: g.guardians,
+            stronger: g.stronger,
+            loot: g.loot,
+            focus: g.focus,
+            focus_minutes: g.focus_minutes,
+            companion: g.companion,
+        }
     }
 }
 
@@ -555,6 +715,69 @@ impl From<core::Game> for Game {
             study_today: g.study_today,
             rewards_locked: g.rewards_locked,
             bite: g.bite.map(Into::into),
+            map: g.map.map(Into::into),
+            loot: g.loot.map(Into::into),
+            focus: g.focus.map(Into::into),
+            companion: g.companion.map(Into::into),
+        }
+    }
+}
+
+impl From<core::GameMap> for GameMap {
+    fn from(g: core::GameMap) -> Self {
+        Self {
+            zone: g.zone,
+            step: g.step,
+            steps: g.steps,
+            step_cost: g.step_cost,
+            guardian: g.guardian.map(Into::into),
+            can_advance: g.can_advance,
+        }
+    }
+}
+
+impl From<core::Guardian> for Guardian {
+    fn from(g: core::Guardian) -> Self {
+        Self { left: g.left, life: g.life, reward: g.reward }
+    }
+}
+
+impl From<core::LootBag> for LootBag {
+    fn from(g: core::LootBag) -> Self {
+        Self { found: g.found.map(Into::into), treasure: g.treasure, shields: g.shields, head_start: g.head_start }
+    }
+}
+
+impl From<core::Focus> for Focus {
+    fn from(g: core::Focus) -> Self {
+        Self { minutes: g.minutes, points: g.points, ends_at: g.ends_at, done_today: g.done_today }
+    }
+}
+
+impl From<core::Pet> for Pet {
+    fn from(g: core::Pet) -> Self {
+        Self {
+            name: g.name,
+            color: g.color,
+            stage: g.stage,
+            next_stage: g.next_stage,
+            gear: g.gear.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<core::Gear> for Gear {
+    fn from(g: core::Gear) -> Self {
+        Self { id: g.id, cost: g.cost, owned: g.owned, worn: g.worn }
+    }
+}
+
+impl From<core::Loot> for Loot {
+    fn from(loot: core::Loot) -> Self {
+        match loot {
+            core::Loot::Treasure => Self::Treasure,
+            core::Loot::Shield => Self::Shield,
+            core::Loot::Potion => Self::Potion,
         }
     }
 }

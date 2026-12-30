@@ -1,6 +1,35 @@
 {
   "sourceLanguage": "fr",
   "strings": {
+    "%lld séances terminées aujourd’hui.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld séance terminée aujourd’hui."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld séances terminées aujourd’hui."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld séances terminées aujourd’hui."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld minutes sans interruption rapportent %lld points.": {},
     "%lld listes": {
       "localizations": {
         "fr": {
@@ -151,6 +180,7 @@
         }
       }
     },
+    "Abandonner": {},
     "Action impossible": {},
     "Ajouter": {},
     "Ajouter un élément": {},
@@ -166,30 +196,97 @@
     "Aucun élément": {},
     "Aucune liste": {},
     "Aujourd’hui": {},
+    "Avancer, %lld points": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Avancer, %lld point"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Avancer, %lld points"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Avancer, %lld points"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Baron Flemme": {},
     "Battu pour aujourd’hui !": {},
     "Battu ! Vos points sont à l’abri.": {},
     "Bleu": {},
     "Boss du jour": {},
+    "Boss plus forts en avançant": {},
+    "Butin : %lld points de plus.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Butin : %lld point de plus."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Butin : %lld points de plus."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Butin : %lld points de plus."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Butin : un bouclier contre la prochaine morsure.": {},
+    "Butin : une potion, un coup d’avance demain.": {},
+    "Butins surprises": {},
+    "Cape": {},
     "Capitaine Plus-Tard": {},
+    "Carte": {},
     "Ce choix tient jusqu’à demain.": {},
     "Ce fichier n’est pas une sauvegarde TempoMoi.": {},
     "Cet élément n’existe plus.": {},
     "Cette action n’est plus possible dans le jeu.": {},
     "Cette date est déjà passée.": {},
     "Cette date ou cette répétition n’est pas valide.": {},
+    "Chapeau de paille": {},
     "Chaque jour": {},
     "Chaque mois": {},
     "Chaque tâche faite rapporte des points et frappe le boss du jour.": {},
     "Chariot": {},
+    "Château de la Procrastination": {},
+    "Château, étage %lld": {},
     "Choisissez une liste": {},
     "Clair": {},
     "Commencer": {},
+    "Compagnon": {},
     "Compris": {},
     "Compte dans le jeu": {},
     "Compter tous les éléments dans le jeu": {},
     "Comte Demain": {},
     "Couleur": {},
+    "Couronne": {},
     "Courses, valise, routine du matin : commencez par une première liste.": {},
     "Créer": {},
     "Créer la liste": {},
@@ -198,10 +295,13 @@
     "C’est l’heure": {},
     "Dame Procrastine": {},
     "Date": {},
+    "Démarrer": {},
+    "Dépensez vos points pour avancer de zone en zone.": {},
     "Deux tâches de plus aujourd’hui, avant de prendre une récompense.": {},
     "Deux tâches de plus aujourd’hui, et un butin doublé. Les récompenses attendent la fin.": {},
     "Duc Oreiller": {},
     "Début de journée": {},
+    "Durée d’une séance, en minutes": {},
     "Effacer": {},
     "Effacer les éléments terminés": {},
     "En retard": {},
@@ -226,6 +326,62 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "Encore %lld tâches avant les récompenses."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Encore %lld tâches avant l’éclosion.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâche avant l’éclosion."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâches avant l’éclosion."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâches avant l’éclosion."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Encore %lld tâches pour grandir.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâche pour grandir."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâches pour grandir."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâches pour grandir."
                 }
               }
             }
@@ -267,18 +423,52 @@
     "Facultative": {},
     "Fait": {},
     "Fait : %@": {},
+    "Forêt des Distractions": {},
+    "Gardien battu, la voie est libre.": {},
+    "Gardiens de zone": {},
     "Gris": {},
     "Grosse journée d’étude": {},
     "Grosses journées d’étude": {},
     "Heure": {},
     "Icône": {},
     "Icône liste": {},
+    "Il a fini de grandir.": {},
+    "Il garde %lld points.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Il garde %lld point."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Il garde %lld points."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Il garde %lld points."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Il vous manque des points.": {},
     "Import terminé": {},
     "Importer un fichier": {},
     "Jamais": {},
     "Jeu": {},
     "Jours de la semaine": {},
+    "La fin de la séance ne sonnera pas tant que les notifications sont désactivées.": {},
+    "La potion d’hier vous donne un coup d’avance.": {},
     "Le boss mange des points s’il n’est pas battu.": {},
     "Le boss vous a mangé %lld points.": {
       "localizations": {
@@ -313,6 +503,7 @@
     "Le rappel est enregistré, mais il ne sonnera pas tant que les notifications sont désactivées.": {},
     "Le texte est vide.": {},
     "Les notifications sont désactivées : les rappels ne sonneront pas.": {},
+    "Les points arrivent à la fin.": {},
     "Les routines se remettent à zéro à cette heure.": {},
     "Les éléments avec un rappel comptent toujours.": {},
     "Liste": {},
@@ -320,13 +511,17 @@
     "Listes": {},
     "Listes indisponibles": {},
     "Livre": {},
+    "Lunettes": {},
     "Maison": {},
+    "Marais de la Flemme": {},
     "Mettez d’abord l’app à jour : ce fichier vient d’une version plus récente.": {},
+    "Minuteur de concentration": {},
     "Mode jeu": {},
     "Modifier": {},
     "Modifier : %@": {},
     "Modifier la liste": {},
     "Modèle": {},
+    "Montagnes du Report": {},
     "Nom": {},
     "Note": {},
     "Notifications désactivées": {},
@@ -341,6 +536,7 @@
     "Plus tard": {},
     "Plus tard : %@": {},
     "Plus tard aujourd’hui": {},
+    "Prairie des Débuts": {},
     "Prendre : %@, %lld points": {
       "localizations": {
         "fr": {
@@ -363,6 +559,7 @@
         }
       }
     },
+    "Prix d’un pas, en points": {},
     "Prix en points": {},
     "Problème de base de données : %@": {},
     "Quantité": {},
@@ -381,6 +578,8 @@
     "Réordonner": {},
     "Répétition": {},
     "Sauvegarde": {},
+    "Séance de concentration": {},
+    "Séance terminée": {},
     "Sinon, il mangera %lld points.": {
       "localizations": {
         "fr": {
@@ -425,11 +624,46 @@
     "Tout était déjà à jour.": {},
     "Type": {},
     "Tâches par jour": {},
+    "Un boss battu laisse parfois un cadeau.": {},
+    "Un bouclier protège vos points aujourd’hui.": {},
+    "Un gardien à battre en plusieurs jours, à la fin de chaque zone.": {},
+    "Un gardien barre la route : encore %lld tâches.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un gardien barre la route : encore %lld tâche."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un gardien barre la route : encore %lld tâches."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un gardien barre la route : encore %lld tâches."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Un pas de plus !": {},
+    "Une tâche de plus par zone, trois au maximum.": {},
     "Utiliser ce modèle": {},
     "Valise": {},
     "Vert": {},
     "Violet": {},
     "Voir mes listes": {},
+    "Volcan du Dernier Moment": {},
+    "Vos points sont arrivés. Faites une pause.": {},
     "Vos rappels et vos routines du jour s’afficheront ici.": {},
     "Votre partie a été reprise.": {},
     "« %@ » supprimé": {},
@@ -437,7 +671,10 @@
     "À faire": {},
     "Échéance": {},
     "Élément": {},
-    "Étoile": {}
+    "Étoile": {},
+    "Équipement": {},
+    "Épée": {},
+    "Étape %lld sur %lld": {}
   },
   "version": "1.0"
 }
