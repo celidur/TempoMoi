@@ -42,12 +42,53 @@ pub struct ListDetail {
     pub items: Vec<Item>,
 }
 
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum Repeat {
+    Never,
+    /// Tous les N jours, comptés depuis la première date.
+    Days {
+        every: u32,
+    },
+    /// Jours de la semaine, de 1 (lundi) à 7 (dimanche).
+    Weekdays {
+        days: Vec<u8>,
+    },
+    /// Chaque mois au même jour, ou le dernier jour des mois trop courts.
+    Monthly,
+}
+
+/// Rappel posé sur une liste entière, ou sur un de ses éléments.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Reminder {
+    pub id: String,
+    pub list_id: String,
+    pub item_id: Option<String>,
+    /// Première échéance en heure locale, par exemple `2027-01-04T07:00:00`.
+    pub starts_at: String,
+    pub repeat: Repeat,
+}
+
+/// Alerte à programmer dans le système.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Alert {
+    pub reminder_id: String,
+    pub list_id: String,
+    pub item_id: Option<String>,
+    /// Échéance concernée, à renvoyer telle quelle à `complete` ou `snooze`.
+    pub occurrence: String,
+    pub at_millis: i64,
+    pub list_name: String,
+    pub item_text: Option<String>,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {
     #[error("élément introuvable")]
     NotFound,
     #[error("le texte est vide")]
     EmptyText,
+    #[error("date, heure ou répétition invalide")]
+    InvalidReminder,
     #[error("base de données : {reason}")]
     Database { reason: String },
 }
@@ -137,6 +178,41 @@ impl Store {
     pub fn move_item(&self, id: String, to_index: u32) -> Result<()> {
         Ok(self.lock().move_item(&id, to_index)?)
     }
+
+    pub fn reminder(&self, list_id: String, item_id: Option<String>) -> Result<Option<Reminder>> {
+        Ok(self.lock().reminder(&list_id, item_id.as_deref())?.map(Into::into))
+    }
+
+    /// Pose ou remplace le rappel d'une liste ou d'un élément. `starts_at` est en heure locale.
+    pub fn set_reminder(
+        &self,
+        list_id: String,
+        item_id: Option<String>,
+        starts_at: String,
+        repeat: Repeat,
+    ) -> Result<Reminder> {
+        Ok(self.lock().set_reminder(&list_id, item_id.as_deref(), &starts_at, repeat.into())?.into())
+    }
+
+    pub fn remove_reminder(&self, id: String) -> Result<()> {
+        Ok(self.lock().remove_reminder(&id)?)
+    }
+
+    /// Prochaines alertes après `now_millis`, de la plus proche à la plus lointaine.
+    /// `time_zone` est un nom IANA, par exemple `Europe/Paris`.
+    pub fn upcoming_alerts(&self, time_zone: String, now_millis: i64, limit: u32) -> Result<Vec<Alert>> {
+        Ok(self.lock().upcoming_alerts(&time_zone, now_millis, limit)?.into_iter().map(Into::into).collect())
+    }
+
+    /// « Fait » : l'échéance ne sonnera plus. Sans répétition, l'élément visé est aussi coché.
+    pub fn complete_occurrence(&self, reminder_id: String, occurrence: String) -> Result<()> {
+        Ok(self.lock().complete_occurrence(&reminder_id, &occurrence)?)
+    }
+
+    /// « Plus tard » : la même échéance sonnera de nouveau à `until_millis`.
+    pub fn snooze_occurrence(&self, reminder_id: String, occurrence: String, until_millis: i64) -> Result<()> {
+        Ok(self.lock().snooze_occurrence(&reminder_id, &occurrence, until_millis)?)
+    }
 }
 
 impl From<core::Error> for StoreError {
@@ -144,6 +220,7 @@ impl From<core::Error> for StoreError {
         match error {
             core::Error::NotFound => Self::NotFound,
             core::Error::EmptyText => Self::EmptyText,
+            core::Error::InvalidReminder => Self::InvalidReminder,
             core::Error::Database(e) => Self::Database { reason: e.to_string() },
         }
     }
@@ -178,5 +255,47 @@ impl From<core::ListSummary> for ListSummary {
 impl From<core::Item> for Item {
     fn from(i: core::Item) -> Self {
         Self { id: i.id, list_id: i.list_id, text: i.text, quantity: i.quantity, note: i.note, checked: i.checked }
+    }
+}
+
+impl From<core::Repeat> for Repeat {
+    fn from(repeat: core::Repeat) -> Self {
+        match repeat {
+            core::Repeat::Never => Self::Never,
+            core::Repeat::Days(every) => Self::Days { every },
+            core::Repeat::Weekdays(days) => Self::Weekdays { days },
+            core::Repeat::Monthly => Self::Monthly,
+        }
+    }
+}
+
+impl From<Repeat> for core::Repeat {
+    fn from(repeat: Repeat) -> Self {
+        match repeat {
+            Repeat::Never => Self::Never,
+            Repeat::Days { every } => Self::Days(every),
+            Repeat::Weekdays { days } => Self::Weekdays(days),
+            Repeat::Monthly => Self::Monthly,
+        }
+    }
+}
+
+impl From<core::Reminder> for Reminder {
+    fn from(r: core::Reminder) -> Self {
+        Self { id: r.id, list_id: r.list_id, item_id: r.item_id, starts_at: r.starts_at, repeat: r.repeat.into() }
+    }
+}
+
+impl From<core::Alert> for Alert {
+    fn from(a: core::Alert) -> Self {
+        Self {
+            reminder_id: a.reminder_id,
+            list_id: a.list_id,
+            item_id: a.item_id,
+            occurrence: a.occurrence,
+            at_millis: a.at_millis,
+            list_name: a.list_name,
+            item_text: a.item_text,
+        }
     }
 }

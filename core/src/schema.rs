@@ -2,7 +2,8 @@ use rusqlite::Connection;
 
 /// Chaque entrée fait passer la base d'une version à la suivante.
 /// Ne jamais modifier une entrée déjà publiée : en ajouter une.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
 CREATE TABLE lists (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
@@ -27,7 +28,24 @@ CREATE TABLE items (
 ) STRICT;
 
 CREATE INDEX items_by_list ON items(list_id, position) WHERE deleted_at IS NULL;
-"];
+",
+    "
+CREATE TABLE reminders (
+    id                 TEXT PRIMARY KEY,
+    list_id            TEXT NOT NULL REFERENCES lists(id),
+    item_id            TEXT REFERENCES items(id),
+    starts_at          TEXT NOT NULL,
+    repeat             TEXT NOT NULL,
+    done_through       TEXT,
+    snoozed_occurrence TEXT,
+    snoozed_until      INTEGER,
+    updated_at         INTEGER NOT NULL,
+    deleted_at         INTEGER
+) STRICT;
+
+CREATE UNIQUE INDEX reminders_by_target ON reminders(list_id, COALESCE(item_id, '')) WHERE deleted_at IS NULL;
+",
+];
 
 pub(crate) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     let tx = conn.transaction()?;
