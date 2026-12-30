@@ -34,6 +34,10 @@ const COLUMNS: &str = "SELECT id, list_id, item_id, starts_at, repeat FROM remin
 
 struct Pending {
     alert: Alert,
+    /// Élément coché, ou routine entièrement cochée.
+    done: bool,
+    routine: bool,
+    created_at: Timestamp,
     starts_at: DateTime,
     repeat: Repeat,
     done_through: Option<DateTime>,
@@ -77,8 +81,8 @@ impl Store {
             params![list_id, item_id, now],
         )?;
         tx.execute(
-            "INSERT INTO reminders (id, list_id, item_id, starts_at, repeat, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO reminders (id, list_id, item_id, starts_at, repeat, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
             params![reminder.id, list_id, item_id, reminder.starts_at, reminder.repeat.encode(), now],
         )?;
         tx.commit()?;
@@ -93,7 +97,7 @@ impl Store {
     }
 
     /// Prochaines alertes après `now_millis`, de la plus proche à la plus lointaine.
-    /// Les éléments cochés n'en ont pas.
+    /// Un élément coché n'en a pas. Dans une routine, il en a de nouveau après la remise à zéro.
     pub fn upcoming_alerts(&self, time_zone: &str, now_millis: i64, limit: u32) -> Result<Vec<Alert>> {
         let mut alerts = self.alerts(None, time_zone, now_millis, limit as usize)?;
         alerts.truncate(limit as usize);
@@ -116,29 +120,26 @@ impl Store {
         now_millis: i64,
         per_reminder: usize,
     ) -> Result<Vec<Alert>> {
-        let tz = TimeZone::get(time_zone).map_err(|_| Error::InvalidReminder)?;
-        let now = Timestamp::from_millisecond(now_millis).map_err(|_| Error::InvalidReminder)?;
+        let (tz, now) = clock(time_zone, now_millis)?;
+        let day = self.day(&tz, now)?;
         // La veille : au changement d'heure, une heure locale passée peut correspondre à un instant à venir.
         let yesterday = tz.to_datetime(now).checked_sub(jiff::Span::new().days(1)).ok();
 
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT r.id, r.list_id, r.item_id, l.name, i.text, r.starts_at, r.repeat,
-                    r.done_through, r.snoozed_occurrence, r.snoozed_until
-             FROM reminders r
-             JOIN lists l ON l.id = r.list_id AND l.deleted_at IS NULL
-             LEFT JOIN items i ON i.id = r.item_id
-             WHERE r.deleted_at IS NULL AND (?1 IS NULL OR r.list_id = ?1)
-               AND (r.item_id IS NULL OR (i.deleted_at IS NULL AND i.checked_at IS NULL))",
-        )?;
         let mut alerts = Vec::new();
-        for pending in stmt.query_map([list_id], read_pending)? {
-            let Pending { alert, starts_at, repeat, done_through, snooze } = pending?;
-            if let Some((occurrence, at_millis)) = snooze
+        for Pending { alert, done, routine, starts_at, repeat, done_through, snooze, .. } in self.pending(list_id)? {
+            let mut after = done_through.max(yesterday);
+            if done {
+                // Une routine cochée sonnera de nouveau après sa remise à zéro.
+                let reset = if routine { self.resets(&alert.list_id, &day)?.next } else { None };
+                let Some(reset) = reset.and_then(|r| r.checked_sub(jiff::Span::new().seconds(1)).ok()) else {
+                    continue;
+                };
+                after = after.max(Some(reset));
+            } else if let Some((occurrence, at_millis)) = snooze
                 && at_millis > now_millis
             {
                 alerts.push(Alert { occurrence, at_millis, ..alert.clone() });
             }
-            let mut after = done_through.max(yesterday);
             let mut found = 0;
             while found < per_reminder
                 && let Some(next) = repeat.next(starts_at, after)
@@ -147,19 +148,59 @@ impl Store {
                 let Ok(at) = tz.to_timestamp(next) else { break };
                 if at > now {
                     found += 1;
-                    alerts.push(Alert {
-                        occurrence: next.to_string(),
-                        at_millis: at.as_millisecond(),
-                        ..alert.clone()
-                    });
+                    alerts.push(alert_at(&alert, next, at));
                 }
             }
         }
-        alerts.sort_by(|a, b| (a.at_millis, &a.reminder_id).cmp(&(b.at_millis, &b.reminder_id)));
+        sort(&mut alerts);
         Ok(alerts)
     }
 
-    /// « Fait » : l'échéance ne sonnera plus. Sans répétition, l'élément visé est aussi coché.
+    /// Dernière échéance passée de chaque rappel, si elle n'est ni faite ni reportée à plus tard.
+    pub(crate) fn late_alerts(&self, tz: &TimeZone, now: Timestamp) -> Result<Vec<Alert>> {
+        let mut alerts = Vec::new();
+        for Pending { alert, done, created_at, starts_at, repeat, done_through, snooze, .. } in self.pending(None)? {
+            if done {
+                continue;
+            }
+            let last = repeat
+                .last(starts_at, tz.to_datetime(now))
+                .filter(|last| done_through.is_none_or(|through| *last > through))
+                .and_then(|last| Some((last, tz.to_timestamp(last).ok()?)))
+                .filter(|(_, at)| *at <= now && *at >= created_at);
+            match (last, snooze) {
+                (Some((last, at)), _) => alerts.push(alert_at(&alert, last, at)),
+                (None, Some((occurrence, at_millis))) if at_millis <= now.as_millisecond() => {
+                    alerts.push(Alert { occurrence, at_millis, ..alert });
+                }
+                _ => {}
+            }
+        }
+        sort(&mut alerts);
+        Ok(alerts)
+    }
+
+    fn pending(&self, list_id: Option<&str>) -> Result<Vec<Pending>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT r.id, r.list_id, r.item_id, l.name, i.text, r.starts_at, r.repeat,
+                    r.done_through, r.snoozed_occurrence, r.snoozed_until, r.created_at, l.kind = 'routine',
+                    CASE WHEN r.item_id IS NOT NULL THEN i.checked_at IS NOT NULL
+                         ELSE l.kind = 'routine' AND (
+                             SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(checked_at) FROM items
+                             WHERE list_id = l.id AND deleted_at IS NULL)
+                    END
+             FROM reminders r
+             JOIN lists l ON l.id = r.list_id AND l.deleted_at IS NULL
+             LEFT JOIN items i ON i.id = r.item_id
+             WHERE r.deleted_at IS NULL AND (?1 IS NULL OR r.list_id = ?1)
+               AND (r.item_id IS NULL OR i.deleted_at IS NULL)",
+        )?;
+        let pending = stmt.query_map([list_id], read_pending)?.collect::<rusqlite::Result<_>>()?;
+        Ok(pending)
+    }
+
+    /// « Fait » : l'échéance ne sonnera plus. L'élément visé est aussi coché, sauf si son rappel
+    /// se répète hors d'une routine : rien ne le décocherait pour la fois suivante.
     pub fn complete_occurrence(&mut self, reminder_id: &str, occurrence: &str) -> Result<()> {
         let occurrence = parse(occurrence)?.to_string();
         let now = now();
@@ -176,7 +217,9 @@ impl Store {
         tx.execute(
             "UPDATE items SET checked_at = ?2, updated_at = ?2
              WHERE checked_at IS NULL AND deleted_at IS NULL
-               AND id = (SELECT item_id FROM reminders WHERE id = ?1 AND repeat = 'never')",
+               AND id = (SELECT item_id FROM reminders WHERE id = ?1)
+               AND (list_id IN (SELECT id FROM lists WHERE kind = 'routine')
+                    OR EXISTS (SELECT 1 FROM reminders WHERE id = ?1 AND repeat = 'never'))",
             params![reminder_id, now],
         )?;
         tx.commit()?;
@@ -196,10 +239,28 @@ impl Store {
     }
 }
 
+pub(crate) fn clock(time_zone: &str, now_millis: i64) -> Result<(TimeZone, Timestamp)> {
+    let tz = TimeZone::get(time_zone).map_err(|_| Error::InvalidReminder)?;
+    let now = Timestamp::from_millisecond(now_millis).map_err(|_| Error::InvalidReminder)?;
+    Ok((tz, now))
+}
+
+fn alert_at(alert: &Alert, occurrence: DateTime, at: Timestamp) -> Alert {
+    Alert { occurrence: occurrence.to_string(), at_millis: at.as_millisecond(), ..alert.clone() }
+}
+
+fn sort(alerts: &mut [Alert]) {
+    alerts.sort_by(|a, b| (a.at_millis, &a.reminder_id).cmp(&(b.at_millis, &b.reminder_id)));
+}
+
 /// À la minute près, pour que les échéances se comparent comme du texte.
 fn parse(text: &str) -> Result<DateTime> {
     let parsed: DateTime = text.parse().map_err(|_| Error::InvalidReminder)?;
     parsed.with().second(0).subsec_nanosecond(0).build().map_err(|_| Error::InvalidReminder)
+}
+
+pub(crate) fn parse_stored(text: String) -> rusqlite::Result<DateTime> {
+    parse(&text).map_err(|_| rusqlite::Error::InvalidQuery)
 }
 
 fn read_reminder(row: &Row) -> rusqlite::Result<Reminder> {
@@ -217,7 +278,6 @@ fn read_pending(row: &Row) -> rusqlite::Result<Pending> {
     let done_through: Option<String> = row.get(7)?;
     let occurrence: Option<String> = row.get(8)?;
     let until: Option<i64> = row.get(9)?;
-    let stored = |text: String| parse(&text).map_err(|_| rusqlite::Error::InvalidQuery);
     Ok(Pending {
         alert: Alert {
             reminder_id: row.get(0)?,
@@ -228,14 +288,17 @@ fn read_pending(row: &Row) -> rusqlite::Result<Pending> {
             list_name: row.get(3)?,
             item_text: row.get(4)?,
         },
-        starts_at: stored(starts_at)?,
+        done: row.get(12)?,
+        routine: row.get(11)?,
+        created_at: Timestamp::from_millisecond(row.get(10)?).map_err(|_| rusqlite::Error::InvalidQuery)?,
+        starts_at: parse_stored(starts_at)?,
         repeat: read_repeat(row, 6)?,
-        done_through: done_through.map(stored).transpose()?,
+        done_through: done_through.map(parse_stored).transpose()?,
         snooze: occurrence.zip(until),
     })
 }
 
-fn read_repeat(row: &Row, index: usize) -> rusqlite::Result<Repeat> {
+pub(crate) fn read_repeat(row: &Row, index: usize) -> rusqlite::Result<Repeat> {
     let text: String = row.get(index)?;
     Repeat::decode(&text).ok_or(rusqlite::Error::InvalidQuery)
 }

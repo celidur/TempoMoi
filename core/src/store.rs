@@ -252,7 +252,7 @@ pub(crate) fn now() -> i64 {
     Timestamp::now().as_millisecond()
 }
 
-fn required(text: &str) -> Result<&str> {
+pub(crate) fn required(text: &str) -> Result<&str> {
     let text = text.trim();
     if text.is_empty() { Err(Error::EmptyText) } else { Ok(text) }
 }

@@ -97,7 +97,9 @@ fn snooze_rings_again_then_done_stops_it() {
 
 #[test]
 fn checked_or_deleted_targets_stay_silent() {
-    let (mut store, list, item) = store();
+    let mut store = Store::open_in_memory().unwrap();
+    let list = store.create_list("Courses", ListKind::Simple, "green", "cart").unwrap().id;
+    let item = store.add_item(&list, "Lait", None).unwrap().id;
     store.set_reminder(&list, Some(&item), "2027-01-04T07:00", Repeat::Days(1)).unwrap();
     let count = |store: &Store| next(store, "2027-01-01T00:00", 3).len();
     assert_eq!(count(&store), 3);

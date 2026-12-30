@@ -45,6 +45,15 @@ CREATE TABLE reminders (
 
 CREATE UNIQUE INDEX reminders_by_target ON reminders(list_id, COALESCE(item_id, '')) WHERE deleted_at IS NULL;
 ",
+    "
+CREATE TABLE settings (
+    key   TEXT PRIMARY KEY,
+    value ANY NOT NULL
+) STRICT;
+
+ALTER TABLE reminders ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;
+UPDATE reminders SET created_at = updated_at;
+",
 ];
 
 pub(crate) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {

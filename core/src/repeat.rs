@@ -81,6 +81,34 @@ impl Repeat {
             }
         }
     }
+
+    /// Dernière échéance au plus tard à `until`.
+    pub(crate) fn last(&self, start: DateTime, until: DateTime) -> Option<DateTime> {
+        if until < start {
+            return None;
+        }
+        match self {
+            Self::Never => Some(start),
+            Self::Days(n) => {
+                let n = i64::from(*n);
+                let elapsed = i64::from((until.date() - start.date()).get_days());
+                let last = start.checked_add((elapsed / n * n).days()).ok()?;
+                if last <= until { Some(last) } else { last.checked_sub(n.days()).ok() }
+            }
+            Self::Weekdays(days) => (0..=7)
+                .filter_map(|offset| until.date().checked_sub(offset.days()).ok())
+                .filter(|date| days.contains(&iso_number(date.weekday())))
+                .map(|date| date.to_datetime(start.time()))
+                .find(|last| (start..=until).contains(last)),
+            Self::Monthly => {
+                let months = i64::from(until.year() - start.year()) * 12 + i64::from(until.month() - start.month());
+                [months, months - 1]
+                    .into_iter()
+                    .filter_map(|m| start.checked_add(m.months()).ok())
+                    .find(|last| *last <= until)
+            }
+        }
+    }
 }
 
 fn iso_number(day: Weekday) -> u8 {

@@ -81,6 +81,17 @@ pub struct Alert {
     pub item_text: Option<String>,
 }
 
+/// Ce qu'il y a à faire dans la journée en cours.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Today {
+    /// Rappels passés et pas encore faits, avec la dernière échéance de chacun.
+    pub late: Vec<Alert>,
+    /// Rappels qui sonneront avant la fin de la journée.
+    pub upcoming: Vec<Alert>,
+    /// Routines prévues aujourd'hui, terminées comprises.
+    pub routines: Vec<ListSummary>,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {
     #[error("élément introuvable")]
@@ -209,7 +220,37 @@ impl Store {
         Ok(self.lock().next_alerts(&list_id, &time_zone, now_millis)?.into_iter().map(Into::into).collect())
     }
 
-    /// « Fait » : l'échéance ne sonnera plus. Sans répétition, l'élément visé est aussi coché.
+    /// Crée une liste simple avec les mêmes éléments, tous à faire. Les rappels ne sont pas copiés.
+    pub fn copy_list(&self, id: String, name: String) -> Result<ListSummary> {
+        Ok(self.lock().copy_list(&id, &name)?.into())
+    }
+
+    /// Heure du début de journée, en minutes après minuit. 4 h par défaut.
+    pub fn day_start(&self) -> Result<u32> {
+        Ok(self.lock().day_start()?)
+    }
+
+    pub fn set_day_start(&self, minutes: u32) -> Result<()> {
+        Ok(self.lock().set_day_start(minutes)?)
+    }
+
+    /// Décoche les routines dont une nouvelle échéance a commencé. Renvoie `true` si quelque chose a changé.
+    pub fn reset_routines(&self, time_zone: String, now_millis: i64) -> Result<bool> {
+        Ok(self.lock().reset_routines(&time_zone, now_millis)?)
+    }
+
+    /// Appeler `reset_routines` avant, pour que les cases soient à jour.
+    pub fn today(&self, time_zone: String, now_millis: i64) -> Result<Today> {
+        let today = self.lock().today(&time_zone, now_millis)?;
+        Ok(Today {
+            late: today.late.into_iter().map(Into::into).collect(),
+            upcoming: today.upcoming.into_iter().map(Into::into).collect(),
+            routines: today.routines.into_iter().map(Into::into).collect(),
+        })
+    }
+
+    /// « Fait » : l'échéance ne sonnera plus. L'élément visé est aussi coché, sauf si son rappel
+    /// se répète hors d'une routine : rien ne le décocherait pour la fois suivante.
     pub fn complete_occurrence(&self, reminder_id: String, occurrence: String) -> Result<()> {
         Ok(self.lock().complete_occurrence(&reminder_id, &occurrence)?)
     }
