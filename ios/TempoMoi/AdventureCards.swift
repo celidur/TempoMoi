@@ -226,6 +226,15 @@ private struct ZoneDrawing {
 
     private static let colors: [UInt32] = [0x9BDB6E, 0x3F9B5C, 0x5F8F86, 0xA9B6D6, 0xD9552F, 0x4B3B7C]
     private static let heights: [CGFloat] = [122, 114, 126, 112, 120]
+    /// Un décor large s'enfonce plus : le sol, dessiné devant, est en pente.
+    private static let sinking: [CGFloat] = [3, 8, 6, 14, 14, 8]
+
+    /// Bord du sol, le même que dans `draw`.
+    private static func ground(at x: CGFloat) -> CGFloat {
+        let t = x.truncatingRemainder(dividingBy: 160) / 160
+        let (from, bend, to): (CGFloat, CGFloat, CGFloat) = x < 160 ? (84, 66, 82) : (82, 98, 78)
+        return (1 - t) * (1 - t) * from + 2 * t * (1 - t) * bend + t * t * to
+    }
 
     func draw(in context: GraphicsContext) {
         let zone = min(Int(map.zone), Self.colors.count - 1)
@@ -234,9 +243,8 @@ private struct ZoneDrawing {
         context.fill(
             Path(CGRect(x: 0, y: 0, width: 320, height: 150)), with: .color(mix(base, 0xFFFFFF, 0.55)))
         for index in 0..<6 {
-            scenery(
-                zone, x: 20 + 58 * CGFloat(index), y: index.isMultiple(of: 2) ? 84 : 78,
-                color: mix(base, ink, 0.18), in: context)
+            let x = 20 + 58 * CGFloat(index)
+            scenery(zone, x: x, y: Self.ground(at: x) + Self.sinking[zone], color: mix(base, ink, 0.18), in: context)
         }
         let ground = Path { path in
             path.move(to: CGPoint(x: 0, y: 84))
