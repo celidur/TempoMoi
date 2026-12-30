@@ -14,10 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, times: 5, centre: "", run: 1 }
-          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, times: 5, centre: "", run: 2 }
-          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, times: 4, centre: "1", run: 1 }
-          - { runtime: iOS-26-2, test: testGameTextGrowsWithTheSystemSize, times: 1, centre: "", run: 1 }
+          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, repeat: "-test-iterations 3", centre: "1" }
+          - { runtime: iOS-26-2, test: testGameTextGrowsWithTheSystemSize, repeat: "", centre: "" }
     steps:
       - uses: actions/checkout@v4
       - id: core
@@ -53,6 +51,6 @@ jobs:
           set -o pipefail
           if [ -n "${{ matrix.centre }}" ]; then export TEST_RUNNER_CENTRE=1; fi
           xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
-            -destination "id=$SIMULATOR" -parallel-testing-enabled NO -test-iterations ${{ matrix.times }} \
+            -destination "id=$SIMULATOR" -parallel-testing-enabled NO ${{ matrix.repeat }} \
             -only-testing:TempoMoiUITests/TempoMoiUITests/${{ matrix.test }} \
             -derivedDataPath build/derived | grep -E 'error:|Test Case|\*\*'

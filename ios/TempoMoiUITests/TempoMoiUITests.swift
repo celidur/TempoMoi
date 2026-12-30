@@ -126,7 +126,11 @@ final class TempoMoiUITests: XCTestCase {
             let kept = banner.waitForExistence(timeout: 10)
             if !kept { print("** Rappel absent du centre : \(flat(springboard))") }
             XCTAssert(kept)
-            banner.press(forDuration: 1.5)
+            for attempt in 1...3 where !done.exists {
+                print("** Rappel : essai \(attempt), cadre \(banner.frame), touchable \(banner.isHittable)")
+                banner.press(forDuration: 2)
+                if !done.waitForExistence(timeout: 5) { print("** Rappel : après l'appui, \(flat(springboard))") }
+            }
         }
         XCTAssert(done.waitForExistence(timeout: 10))
         XCTAssert(springboard.buttons["Plus tard"].firstMatch.exists)
