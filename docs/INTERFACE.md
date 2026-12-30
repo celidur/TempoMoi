@@ -83,11 +83,12 @@ L'app demande l'autorisation d'envoyer des notifications au premier rappel enreg
 
 - Une routine dont le rappel de liste se répète revient les jours de ce rappel. Les autres reviennent chaque jour.
 - La journée commence à `day_start` (4 h par défaut), pas à minuit.
-- Dans une routine, « Fait » coche l'élément. Ses alertes reprennent après la remise à zéro : l'app n'a rien à calculer.
+- Dans une routine, « Fait » coche l'élément. Ses alertes reprennent après la remise à zéro : l'app n'a rien à calculer. Un élément coché y garde sa cloche et son rappel, contrairement aux autres listes.
+- Une app qui affiche elle-même les alertes manquées le fait avant `reset_routines`.
 
 ### Modèles
 
-Le détail d'un modèle a un bouton visible « Utiliser ce modèle ». Il propose le nom du modèle, modifiable, appelle `copy_list`, puis ouvre la copie. Les cases d'un modèle ne servent pas : elles sont remplacées par une puce, et toucher un élément le modifie.
+Le détail d'un modèle a un bouton visible « Utiliser ce modèle ». Il propose le nom du modèle, modifiable, appelle `copy_list`, puis ouvre la copie. Les cases d'un modèle ne servent pas : elles sont remplacées par une puce, et toucher un élément le modifie. L'écran Listes affiche « 2 éléments » au lieu de « 0 sur 2 ».
 
 ### Aujourd'hui
 

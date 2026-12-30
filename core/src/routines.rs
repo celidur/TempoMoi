@@ -103,19 +103,47 @@ impl Store {
     pub fn reset_routines(&mut self, time_zone: &str, now_millis: i64) -> Result<bool> {
         let (tz, now) = clock(time_zone, now_millis)?;
         let day = self.day(&tz, now)?;
-        let mut changed = 0;
+        let mut changed = false;
         for list in self.routines()? {
-            if let Some(reset) = self.resets(&list.id, &day)?.last
-                && let Ok(reset) = tz.to_timestamp(reset)
+            let Some(reset) = self.resets(&list.id, &day)?.last.and_then(|r| tz.to_timestamp(r).ok()) else {
+                continue;
+            };
+            let stale: Vec<(String, i64)> = self
+                .conn
+                .prepare_cached(
+                    "SELECT id, checked_at FROM items
+                     WHERE list_id = ?1 AND deleted_at IS NULL AND checked_at < ?2 ORDER BY checked_at",
+                )?
+                .query_map(params![list.id, reset.as_millisecond()], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            // Ce qui a été fait en avance ne doit pas paraître en retard une fois décoché.
+            let mut done = Vec::new();
+            for (id, checked_at) in &stale {
+                done.push((Some(id.as_str()), self.covered_until(&list.id, &tz, *checked_at)?));
+            }
+            if list.done == list.total
+                && let Some((_, until)) = done.last().cloned()
             {
-                changed += self.conn.execute(
-                    "UPDATE items SET checked_at = NULL, updated_at = ?3
-                     WHERE list_id = ?1 AND deleted_at IS NULL AND checked_at < ?2",
-                    params![list.id, reset.as_millisecond(), now_millis],
+                done.push((None, until));
+            }
+            let tx = self.conn.transaction()?;
+            for (item_id, until) in done {
+                tx.execute(
+                    "UPDATE reminders SET done_through = MAX(COALESCE(done_through, ''), ?3), updated_at = ?4
+                     WHERE list_id = ?1 AND item_id IS ?2 AND deleted_at IS NULL",
+                    params![list.id, item_id, until, now_millis],
                 )?;
             }
+            for (id, _) in &stale {
+                tx.execute(
+                    "UPDATE items SET checked_at = NULL, updated_at = ?2 WHERE id = ?1",
+                    params![id, now_millis],
+                )?;
+            }
+            tx.commit()?;
+            changed |= !stale.is_empty();
         }
-        Ok(changed > 0)
+        Ok(changed)
     }
 
     /// Appeler `reset_routines` avant, pour que les cases soient à jour.
@@ -133,6 +161,14 @@ impl Store {
             }
         }
         Ok(Today { late: self.late_alerts(&tz, now)?, upcoming, routines })
+    }
+
+    /// Dernière minute couverte par une case cochée à `checked_at` : juste avant la remise à zéro suivante.
+    fn covered_until(&self, list_id: &str, tz: &TimeZone, checked_at: i64) -> Result<String> {
+        let checked_at = Timestamp::from_millisecond(checked_at).map_err(|_| Error::InvalidReminder)?;
+        let day = self.day(tz, checked_at)?;
+        let until = self.resets(list_id, &day)?.next.unwrap_or(day.end);
+        Ok(until.checked_sub(1.minute()).map_err(|_| Error::InvalidReminder)?.to_string())
     }
 
     fn routines(&self) -> Result<Vec<ListSummary>> {

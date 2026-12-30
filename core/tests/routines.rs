@@ -159,3 +159,40 @@ fn a_new_repeating_reminder_is_not_late_from_the_start() {
     let now = Timestamp::now().as_millisecond();
     assert!(store.today(PARIS, now).unwrap().late.is_empty());
 }
+
+#[test]
+fn what_was_done_early_is_not_late_after_the_reset() {
+    let clock = Clock::new();
+    // 3 h du matin appartient encore à la journée commencée la veille à 4 h.
+    for on_item in [true, false] {
+        let (mut store, list, item) = routine();
+        let target = on_item.then_some(item.as_str());
+        store.set_reminder(&list, target, &clock.text(1, 3), Repeat::Days(1)).unwrap();
+        store.set_checked(&item, true).unwrap();
+        assert!(store.reset_routines(PARIS, clock.at(1, 5)).unwrap());
+        assert!(store.today(PARIS, clock.at(1, 5)).unwrap().late.is_empty());
+        // Le lendemain, rien n'a été coché : l'échéance suivante est bien en retard.
+        assert_eq!(occurrences(&store.today(PARIS, clock.at(2, 5)).unwrap().late), [clock.text(2, 3)]);
+    }
+}
+
+#[test]
+fn days_missed_after_a_finished_one_are_still_late() {
+    let (mut store, list, item) = routine();
+    let clock = Clock::new();
+    store.set_reminder(&list, Some(&item), &clock.text(1, 3), Repeat::Days(1)).unwrap();
+    store.set_checked(&item, true).unwrap();
+    assert!(store.reset_routines(PARIS, clock.at(3, 5)).unwrap());
+    assert_eq!(occurrences(&store.today(PARIS, clock.at(3, 5)).unwrap().late), [clock.text(3, 3)]);
+}
+
+#[test]
+fn a_partly_finished_routine_is_still_late() {
+    let (mut store, list, item) = routine();
+    let clock = Clock::new();
+    store.add_item(&list, "Étirements", None).unwrap();
+    store.set_reminder(&list, None, &clock.text(1, 3), Repeat::Days(1)).unwrap();
+    store.set_checked(&item, true).unwrap();
+    assert!(store.reset_routines(PARIS, clock.at(1, 5)).unwrap());
+    assert_eq!(occurrences(&store.today(PARIS, clock.at(1, 5)).unwrap().late), [clock.text(1, 3)]);
+}
