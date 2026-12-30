@@ -9,7 +9,7 @@ struct AppModelTests {
     private let model: AppModel
 
     init() {
-        model = AppModel(database: Database(url: url))
+        model = AppModel(database: Database(url: url), alertCenter: FakeAlertCenter())
     }
 
     @Test func addsAndChecksItems() async throws {
@@ -111,7 +111,7 @@ struct AppModelTests {
         #expect(model.errorMessage == "Le texte est vide.")
         #expect(texts == ["Lait"])
 
-        let broken = AppModel(database: Database(url: URL(filePath: "/dev/null/test.db")))
+        let broken = AppModel(database: Database(url: URL(filePath: "/dev/null/test.db")), alertCenter: FakeAlertCenter())
         await broken.load().value
         #expect(broken.loadFailed)
         #expect(broken.errorMessage != nil)

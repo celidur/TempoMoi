@@ -56,6 +56,57 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(row("Lait", "À faire", in: app).isHittable)
         attachScreenshot("grand-texte")
         try audit(app)
+        XCUIDevice.shared.appearance = .dark
+        app.buttons["Options"].tap()
+        app.buttons["Modifier la liste"].tap()
+        XCTAssert(app.textFields["Nom"].waitForExistence(timeout: 5))
+        attachScreenshot("edition-sombre-grand-texte")
+        XCUIDevice.shared.appearance = .light
+    }
+
+    /// Va jusqu'à la vraie notification : « Fait » doit cocher l'élément sans ouvrir l'app.
+    func testReminderRingsAndDoneChecksTheItem() throws {
+        let app = launch("--soon", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        XCTAssert(app.buttons["Créer une liste"].waitForExistence(timeout: 15))
+        app.buttons["Créer une liste"].tap()
+        createList("Courses", in: app)
+        addItems(["Lait"], in: app)
+
+        row("Lait", "À faire", in: app).swipeLeft()
+        app.buttons["Modifier"].firstMatch.tap()
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
+        XCTAssert(link.waitForExistence(timeout: 5))
+        attachScreenshot("edition-element")
+        link.tap()
+        let page = app.navigationBars["Rappel"]
+        XCTAssert(page.waitForExistence(timeout: 5))
+        try inspectInBothAppearances("rappel", in: app)
+        page.buttons["Enregistrer"].tap()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
+        XCTAssert(allow.waitForExistence(timeout: 10))
+        allow.tap()
+        XCTAssert(page.waitForNonExistence(timeout: 5))
+        app.buttons["Enregistrer"].tap()
+        let bell = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Lait, Rappel'"))
+        XCTAssert(bell.firstMatch.waitForExistence(timeout: 5))
+        attachScreenshot("cloche")
+
+        XCUIDevice.shared.press(.home)
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
+        XCTAssert(banner.waitForExistence(timeout: 150))
+        banner.press(forDuration: 1.5)
+        let done = springboard.buttons["Fait"].firstMatch
+        XCTAssert(done.waitForExistence(timeout: 10))
+        XCTAssert(springboard.buttons["Plus tard"].firstMatch.exists)
+        attachScreenshot("notification")
+        done.tap()
+        XCTAssertNotEqual(app.state, .runningForeground)
+
+        app.activate()
+        XCTAssert(row("Lait", "Terminé", in: app).waitForExistence(timeout: 10))
     }
 
     private func launch(_ arguments: String...) -> XCUIApplication {
@@ -89,6 +140,8 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(field.waitForExistence(timeout: 5))
         field.tap()
         for text in texts {
+            let focused = expectation(for: NSPredicate(format: "hasKeyboardFocus == true"), evaluatedWith: field)
+            wait(for: [focused], timeout: 10)
             app.typeText(text + "\n")
             XCTAssert(row(text, "À faire", in: app).waitForExistence(timeout: 5))
         }
@@ -98,7 +151,8 @@ final class TempoMoiUITests: XCTestCase {
     private func drag(_ text: String, above other: String, in app: XCUIApplication) {
         let target = row(other, "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         row(text, "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+            // Sur un simulateur chargé, le système met du temps à démarrer le glisser après avoir soulevé la ligne.
+            .press(forDuration: 2, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 1)
         Thread.sleep(forTimeInterval: 1)
     }
 
@@ -122,12 +176,40 @@ final class TempoMoiUITests: XCTestCase {
         XCUIDevice.shared.appearance = .light
     }
 
-    private func audit(_ app: XCUIApplication) throws {
+    /// Relance un audit que le simulateur n'a pas fini à temps, jamais un audit qui a trouvé un problème.
+    private func audit(_ app: XCUIApplication, attempts: Int = 3) throws {
+        do {
+            try runAudit(app)
+        } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit"
+            && error.code == -56 && attempts > 1 {
+            Thread.sleep(forTimeInterval: 5)
+            try audit(app, attempts: attempts - 1)
+        }
+    }
+
+    private func runAudit(_ app: XCUIApplication) throws {
         try app.performAccessibilityAudit { issue in
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
             issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
+                || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
+                || issue.auditType == .dynamicType && self.isInNavigationBar(issue.element, of: app)
         }
+    }
+
+    /// Le système limite lui-même la taille du texte dans les barres de navigation.
+    private func isInNavigationBar(_ element: XCUIElement?, of app: XCUIApplication) -> Bool {
+        guard let element else { return false }
+        let (type, frame) = (element.elementType, element.frame)
+        return app.navigationBars.descendants(matching: type).allElementsBoundByIndex.contains { $0.frame == frame }
+    }
+
+    /// Le clavier d'Apple a sa propre fenêtre, et certains de ses éléments n'ont pas de description.
+    private func isInSystemKeyboard(_ element: XCUIElement?, of app: XCUIApplication) -> Bool {
+        guard let element, app.keyboards.firstMatch.exists else { return false }
+        let (type, frame) = (element.elementType, element.frame)
+        return app.windows.containing(.keyboard, identifier: nil).descendants(matching: type)
+            .allElementsBoundByIndex.contains { $0.frame == frame }
     }
 
     private func attachScreenshot(_ name: String) {

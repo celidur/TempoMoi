@@ -16,12 +16,14 @@ enum Sheet: Identifiable {
     case newList
     case list(ListSummary)
     case item(Item)
+    case reminder(ListSummary)
 
     var id: String {
         switch self {
         case .newList: "new"
         case .list(let list): list.id
         case .item(let item): item.id
+        case .reminder(let list): "reminder-\(list.id)"
         }
     }
 }
@@ -30,6 +32,7 @@ enum Sheet: Identifiable {
 final class AppModel {
     private(set) var lists: [ListSummary]?
     private(set) var detail: ListDetail?
+    private(set) var nextAlerts: [ReminderTarget: Date] = [:]
     private(set) var loadFailed = false
     var undo: Undo?
     var sheet: Sheet?
@@ -50,10 +53,14 @@ final class AppModel {
     }
 
     @ObservationIgnored private let database: Database
+    @ObservationIgnored private let alertCenter: any AlertCenter
     @ObservationIgnored private var revision = 0
+    /// Dernière programmation des alertes, qui suit la précédente.
+    @ObservationIgnored private(set) var scheduling: Task<Void, Never>?
 
-    init(database: Database) {
+    init(database: Database, alertCenter: any AlertCenter) {
         self.database = database
+        self.alertCenter = alertCenter
     }
 
     @discardableResult
@@ -164,6 +171,69 @@ final class AppModel {
         return perform { try $0.moveItem(id: id, toIndex: target) }
     }
 
+    // MARK: Rappels
+
+    func reminder(for target: ReminderTarget) async -> Reminder? {
+        try? await database.run { try $0.reminder(listId: target.listID, itemId: target.itemID) }
+    }
+
+    @discardableResult
+    func setReminder(_ draft: ReminderDraft, for target: ReminderTarget) -> Task<Reminder?, Never> {
+        let (startsAt, rule) = (draft.startsAt, draft.repeat)
+        return perform {
+            try $0.setReminder(listId: target.listID, itemId: target.itemID, startsAt: startsAt, repeat: rule)
+        }
+    }
+
+    @discardableResult
+    func removeReminder(id: String) -> Task<Void?, Never> {
+        perform { try $0.removeReminder(id: id) }
+    }
+
+    /// Le système ne garde aucune alerte sans autorisation : on les reprogramme une fois accordée.
+    func allowAlerts() async -> Bool {
+        guard await alertCenter.requestAuthorization() else { return false }
+        load()
+        return true
+    }
+
+    /// Se termine quand les alertes sont reprogrammées : l'app peut être suspendue juste après.
+    func handle(_ action: AlertAction) async {
+        switch action {
+        case .open(let listID):
+            await load().value
+            guard lists?.contains(where: { $0.id == listID }) == true else { return }
+            sheet = nil
+            selection = listID
+        case .complete(let reminderID, let occurrence):
+            await perform(ignoringMissing { try $0.completeOccurrence(reminderId: reminderID, occurrence: occurrence) })
+                .value
+        case .snooze(let reminderID, let occurrence):
+            let until = Date.now.addingTimeInterval(30 * 60).millis
+            await perform(ignoringMissing {
+                try $0.snoozeOccurrence(reminderId: reminderID, occurrence: occurrence, untilMillis: until)
+            }).value
+        }
+        await scheduling?.value
+    }
+
+    /// Une alerte affichée peut survivre à son rappel : agir dessus n'est pas une erreur.
+    private func ignoringMissing(
+        _ change: @escaping @Sendable (Store) throws -> Void
+    ) -> @Sendable (Store) throws -> Void {
+        { store in
+            do { try change(store) } catch StoreError.NotFound {}
+        }
+    }
+
+    private func schedule(_ alerts: [Alert]) {
+        let previous = scheduling
+        scheduling = Task { [alertCenter] in
+            await previous?.value
+            await alertCenter.replacePending(with: alerts)
+        }
+    }
+
     // MARK: Annulation
 
     @discardableResult
@@ -199,7 +269,10 @@ final class AppModel {
                 let (result, snapshot) = try await database.run { store in
                     (Result { try change(store) }, try Snapshot(store, openList: openList))
                 }
-                if current == revision { show(snapshot) }
+                if current == revision {
+                    show(snapshot)
+                    schedule(snapshot.alerts)
+                }
                 let value = try result.get()
                 then(value)
                 return value
@@ -215,6 +288,7 @@ final class AppModel {
         let animated = lists != nil && (snapshot.detail == nil || detail != nil)
         withAnimation(animated ? .default : nil) {
             if lists != snapshot.lists { lists = snapshot.lists }
+            if nextAlerts != snapshot.nextAlerts { nextAlerts = snapshot.nextAlerts }
             // Le détail reste affiché pendant le retour vers les listes.
             if selection != nil, detail != snapshot.detail { detail = snapshot.detail }
         }
@@ -224,6 +298,7 @@ final class AppModel {
         switch error {
         case StoreError.NotFound: String(localized: "Cet élément n’existe plus.")
         case StoreError.EmptyText: String(localized: "Le texte est vide.")
+        case StoreError.InvalidReminder: String(localized: "Cette date ou cette répétition n’est pas valide.")
         case StoreError.Database(let reason): String(localized: "Problème de base de données : \(reason)")
         default: error.localizedDescription
         }
@@ -233,9 +308,22 @@ final class AppModel {
 private struct Snapshot: Sendable {
     let lists: [ListSummary]
     let detail: ListDetail?
+    let alerts: [Alert]
+    let nextAlerts: [ReminderTarget: Date]
 
     init(_ store: Store, openList: String?) throws {
         lists = try store.lists()
         detail = try lists.first { $0.id == openList }.map { try store.list(id: $0.id) }
+        let (zone, now) = (TimeZone.current.identifier, Date.now.millis)
+        alerts = try store.upcomingAlerts(timeZone: zone, nowMillis: now, limit: SystemAlertCenter.limit)
+        let next = try lists.flatMap { try store.nextAlerts(listId: $0.id, timeZone: zone, nowMillis: now) }
+        nextAlerts = Dictionary(
+            next.map { (ReminderTarget(listID: $0.listId, itemID: $0.itemId), $0.date) },
+            uniquingKeysWith: min
+        )
     }
+}
+
+private extension Date {
+    var millis: Int64 { Int64(timeIntervalSince1970 * 1000) }
 }
