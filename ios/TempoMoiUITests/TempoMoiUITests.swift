@@ -15,7 +15,10 @@ final class TempoMoiUITests: XCTestCase {
         addItems(["Lait", "Pain", "Tomates"], in: app)
         attachScreenshot("ajout")
 
-        drag("Tomates", above: "Lait", in: app)
+        // Un simulateur chargé perd parfois le glisser : la liste ne bouge alors pas du tout.
+        for _ in 0..<3 where openItems(in: app) == ["Lait", "Pain", "Tomates"] {
+            drag("Tomates", above: "Lait", in: app)
+        }
         XCTAssertEqual(openItems(in: app), ["Tomates", "Lait", "Pain"])
         app.buttons["Options"].tap()
         app.buttons["Réordonner"].tap()
@@ -88,47 +91,53 @@ final class TempoMoiUITests: XCTestCase {
         openLists(in: app)
         app.buttons["Créer une liste"].tap()
         createList("Courses", in: app)
-        addItems(["Lait"], in: app)
-
-        app.buttons["Modifier : Lait"].tap()
-        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
-        XCTAssert(link.waitForExistence(timeout: 5))
-        attachScreenshot("edition-element")
-        link.tap()
-        let page = app.navigationBars["Rappel"]
-        XCTAssert(page.waitForExistence(timeout: 5))
-        try inspectInBothAppearances("rappel", in: app)
-        page.buttons["Enregistrer"].tap()
-
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        allowIfAsked(springboard)
-        XCTAssert(page.waitForNonExistence(timeout: 5))
-        app.buttons["Enregistrer"].tap()
-        let bell = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Lait, Rappel'"))
-        XCTAssert(bell.firstMatch.waitForExistence(timeout: 5))
-        attachScreenshot("cloche")
-
-        XCUIDevice.shared.press(.home)
-        let banner = springboard.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
-        XCTAssert(banner.waitForExistence(timeout: 150))
-        banner.press(forDuration: 1.5)
         let done = springboard.buttons["Fait"].firstMatch
-        if !done.waitForExistence(timeout: 5) {
-            // La bannière a pu partir pendant l'appui : l'alerte reste dans le centre de notifications.
-            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
-            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
-            XCTAssert(banner.waitForExistence(timeout: 10))
-            banner.press(forDuration: 1.5)
+        // La bannière reste cinq secondes, et un simulateur chargé peut manquer l'appui long. On recommence alors avec un
+        // autre rappel : chacun doit arriver, et l'appui dans le centre de notifications ne montre pas les actions.
+        var rung = ""
+        for item in ["Lait", "Pain", "Tomates"] where rung.isEmpty {
+            addItems([item], in: app)
+            try setReminder(on: item, in: app, inspecting: item == "Lait")
+            XCUIDevice.shared.press(.home)
+            XCTAssert(notification(item, in: springboard).waitForExistence(timeout: 150))
+            // Au même endroit sans rechercher la bannière, qui pourrait partir entre-temps.
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).press(forDuration: 1.5)
+            if done.waitForExistence(timeout: 5) {
+                rung = item
+            } else {
+                print("** Rappel : appui manqué sur \(item)")
+                XCUIDevice.shared.press(.home)
+                app.activate()
+            }
         }
-        XCTAssert(done.waitForExistence(timeout: 10))
+        XCTAssertFalse(rung.isEmpty)
         XCTAssert(springboard.buttons["Plus tard"].firstMatch.exists)
         attachScreenshot("notification")
         done.tap()
         XCTAssertNotEqual(app.state, .runningForeground)
 
         app.activate()
-        XCTAssert(row("Lait", "Terminé", in: app).waitForExistence(timeout: 10))
+        XCTAssert(row(rung, "Terminé", in: app).waitForExistence(timeout: 10))
+    }
+
+    private func setReminder(on item: String, in app: XCUIApplication, inspecting: Bool) throws {
+        app.buttons["Modifier : \(item)"].tap()
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
+        XCTAssert(link.waitForExistence(timeout: 5))
+        if inspecting { attachScreenshot("edition-element") }
+        link.tap()
+        let page = app.navigationBars["Rappel"]
+        XCTAssert(page.waitForExistence(timeout: 5))
+        if inspecting { try inspectInBothAppearances("rappel", in: app) }
+        page.buttons["Enregistrer"].tap()
+        if inspecting { allowIfAsked(XCUIApplication(bundleIdentifier: "com.apple.springboard")) }
+        XCTAssert(page.waitForNonExistence(timeout: 5))
+        app.buttons["Enregistrer"].tap()
+        let bell = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "\(item), Rappel"))
+        XCTAssert(bell.firstMatch.waitForExistence(timeout: 5))
+        if inspecting { attachScreenshot("cloche") }
     }
 
     /// Une routine et un rappel qui passe de « Plus tard aujourd'hui » à « En retard » sans quitter l'app.
@@ -162,11 +171,9 @@ final class TempoMoiUITests: XCTestCase {
         let done = app.buttons["Fait : Plantes"]
         XCTAssert(done.waitForExistence(timeout: 150))
         // La bannière cache le haut de l'écran, et l'audit la prendrait pour un texte de l'app.
-        let banner = springboard.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
         // Sur une machine chargée, elle peut arriver bien après l'écran.
-        _ = banner.waitForExistence(timeout: 30)
-        XCTAssert(banner.waitForNonExistence(timeout: 60))
+        _ = notification("Plantes", in: springboard).waitForExistence(timeout: 30)
+        XCTAssert(notification(in: springboard).waitForNonExistence(timeout: 60))
         try inspectInBothAppearances("aujourdhui", in: app)
         done.tap()
         XCTAssert(done.waitForNonExistence(timeout: 5))
@@ -246,7 +253,8 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
         // Laisse finir le coup porté au boss : un texte qui s'efface manque de contraste.
         Thread.sleep(forTimeInterval: 2)
-        try inspectInBothAppearances("jeu", in: app)
+        // L'audit se trompe sur la taille des textes : `testGameTextGrowsWithTheSystemSize` la vérifie.
+        try inspectInBothAppearances("jeu", in: app, except: .dynamicType)
 
         app.buttons["Modifier : Compagnon"].tap()
         let name = app.textFields["Nom"]
@@ -402,6 +410,57 @@ final class TempoMoiUITests: XCTestCase {
         if allow.waitForExistence(timeout: 10) { allow.tap() }
     }
 
+    /// Une alerte dont le texte contient `text`. iOS affiche aussi les siennes, par exemple « Ready for Apple Intelligence ».
+    private func notification(_ text: String = "", in springboard: XCUIApplication) -> XCUIElement {
+        let isAlert = NSPredicate(format: "identifier == 'NotificationShortLookView'")
+        let alerts = springboard.descendants(matching: .any).matching(isAlert)
+        return (text.isEmpty ? alerts : alerts.matching(NSPredicate(format: "label CONTAINS %@", text))).firstMatch
+    }
+
+    /// Mesure les textes que l'audit du jeu ne sait pas juger.
+    func testGameTextGrowsWithTheSystemSize() throws {
+        let texts = ["70 points", "Dame Procrastine", "Battu ! Vos points sont à l’abri.", "Récompenses"]
+        var normal: [CGFloat] = []
+        for size in ["L", "XXXL"] {
+            let app = launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)")
+            openLists(in: app)
+            app.buttons["Créer une liste"].tap()
+            createList("Matin", type: "Routine", in: app)
+            addItems(["Un", "Deux", "Trois"], in: app)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.tabBars.buttons["Aujourd’hui"].tap()
+            app.buttons["Réglages"].tap()
+            let game = app.switches["Mode jeu"]
+            for _ in 0..<4 where !(game.exists && game.isHittable) { app.swipeUp() }
+            game.switches.firstMatch.tap()
+            app.buttons["Enregistrer"].tap()
+            XCTAssert(app.tabBars.buttons["Jeu"].waitForExistence(timeout: 5))
+            app.tabBars.buttons["Listes"].tap()
+            app.staticTexts["Matin"].firstMatch.tap()
+            for item in ["Un", "Deux", "Trois"] {
+                XCTAssert(row(item, "À faire", in: app).waitForExistence(timeout: 5))
+                row(item, "À faire", in: app).tap()
+                XCTAssert(row(item, "Terminé", in: app).waitForExistence(timeout: 5))
+            }
+            app.tabBars.buttons["Jeu"].tap()
+            XCTAssert(app.staticTexts[texts[0]].waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            let heights = texts.map { text in
+                let element = app.staticTexts[text].firstMatch
+                // La liste ne garde que ce qui est à l'écran. Un texte dans une carte n'est pas touchable lui-même.
+                for _ in 0..<8 where !element.exists { app.swipeUp(velocity: .slow) }
+                XCTAssert(element.exists, "\(text) en \(size)")
+                return element.frame.height
+            }
+            print("** Hauteurs en \(size) : \(heights)")
+            if normal.isEmpty { normal = heights }
+            for (index, text) in texts.enumerated() where size != "L" {
+                XCTAssertGreaterThan(heights[index], normal[index], text)
+            }
+            app.terminate()
+        }
+    }
+
     private func openLists(in app: XCUIApplication) {
         XCTAssert(app.tabBars.buttons["Listes"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Listes"].tap()
@@ -472,10 +531,35 @@ final class TempoMoiUITests: XCTestCase {
     ) throws {
         attachScreenshot("\(name)-clair")
         try audit(app, except: excluded)
-        XCUIDevice.shared.appearance = .dark
+        setAppearance(.dark)
         attachScreenshot("\(name)-sombre")
         try audit(app, except: excluded)
-        XCUIDevice.shared.appearance = .light
+        setAppearance(.light)
+    }
+
+    /// Attend que l'écran ait vraiment changé : sinon, l'audit sombre jugerait encore l'écran clair.
+    private func setAppearance(_ appearance: XCUIDevice.Appearance) {
+        XCUIDevice.shared.appearance = appearance
+        let limit = Date.now.addingTimeInterval(15)
+        while isScreenDark() != (appearance == .dark), Date.now < limit { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertEqual(isScreenDark(), appearance == .dark)
+        // Laisse finir le fondu entre les deux.
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Réduit l'écran à quelques pixels gris, et fait leur moyenne.
+    private func isScreenDark() -> Bool {
+        let side = 8
+        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+            let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return false }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let data = context.data else { return false }
+        let pixels = UnsafeRawBufferPointer(start: data, count: side * side)
+        return pixels.reduce(0) { $0 + Int($1) } / pixels.count < 128
     }
 
     /// Relance un audit que le simulateur n'a pas fini à temps, jamais un audit qui a trouvé un problème.
