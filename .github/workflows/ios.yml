@@ -15,6 +15,19 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - id: core
+        uses: actions/cache/restore@v4
+        with: &core-cache
+          path: |
+            ios/Generated
+            ios/TempoMoiCore.xcframework
+          key: ios-core-${{ hashFiles('Cargo.*', 'core/**', 'ffi/**', 'scripts/ios.sh', 'scripts/bindings.sh') }}
+      - if: steps.core.outputs.cache-hit != 'true'
+        run: scripts/ios.sh
+      # Enregistré tout de suite, pour ne pas recompiler le cœur après un test raté.
+      - if: steps.core.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: *core-cache
       - name: Démarrer un simulateur
         run: |
           xcodebuild -version
@@ -22,15 +35,6 @@ jobs:
           udid=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | grep -oE '[0-9A-F-]{36}')
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
-      - id: core
-        uses: actions/cache@v4
-        with:
-          path: |
-            ios/Generated
-            ios/TempoMoiCore.xcframework
-          key: ios-core-${{ hashFiles('Cargo.*', 'core/**', 'ffi/**', 'scripts/ios.sh', 'scripts/bindings.sh') }}
-      - if: steps.core.outputs.cache-hit != 'true'
-        run: scripts/ios.sh
       - run: brew install xcodegen
       - run: xcodegen
         working-directory: ios
@@ -49,11 +53,13 @@ jobs:
           [ -d build/result.xcresult ] || exit 0
           xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/attachments
           mkdir -p build/captures
-          jq -r '.[].attachments[] | [.exportedFileName, (.suggestedHumanReadableName | sub("_[0-9]+_[0-9A-F-]{36}"; ""))] | @tsv' \
+          jq -r '.[].attachments[] | select(.exportedFileName | endswith(".png"))
+            | [.exportedFileName, (.suggestedHumanReadableName | sub("_[0-9]+_[0-9A-F-]{36}"; ""))] | @tsv' \
             build/attachments/manifest.json |
             while IFS=$'\t' read -r file name; do cp "build/attachments/$file" "build/captures/$name"; done
           ls build/captures
       - name: Compiler pour iPhone
+        if: ${{ !cancelled() }}
         working-directory: ios
         run: |
           xcodebuild build -quiet -project TempoMoi.xcodeproj -scheme TempoMoi -configuration Release \
@@ -63,4 +69,10 @@ jobs:
         with:
           name: ios-captures
           path: ios/build/captures
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-echec
+          path: ios/build/attachments
           if-no-files-found: ignore

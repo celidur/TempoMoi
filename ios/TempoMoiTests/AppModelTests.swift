@@ -40,7 +40,7 @@ struct AppModelTests {
 
     @Test func editsItem() async throws {
         try await openList(with: ["Lait"])
-        await model.updateItem(id: try item("Lait").id, text: "Lait entier", quantity: "2 L", note: " ").value
+        _ = await model.updateItem(id: try item("Lait").id, text: "Lait entier", quantity: "2 L", note: " ").value
         let edited = try item("Lait entier")
         #expect(edited.quantity == "2 L")
         #expect(edited.note == nil)
@@ -82,12 +82,12 @@ struct AppModelTests {
     @Test func clearsAndRestoresCheckedItems() async throws {
         let list = try await openList(with: ["Lait", "Pain", "Œufs"])
         await model.toggle(try item("Pain")).value
-        await model.clearChecked(in: list.id).value
+        _ = await model.clearChecked(in: list.id).value
         #expect(model.undo?.message == "1 élément effacé")
         await model.undoLast()?.value
         await model.toggle(try item("Lait")).value
 
-        await model.clearChecked(in: list.id).value
+        _ = await model.clearChecked(in: list.id).value
         #expect(texts == ["Œufs"])
         #expect(model.undo?.message == "2 éléments effacés")
         await model.undoLast()?.value
@@ -133,7 +133,7 @@ struct AppModelTests {
     @discardableResult
     private func openList(with texts: [String]) async throws -> ListSummary {
         let list = try #require(await create("Courses"))
-        for text in texts { await model.addItem(text, to: list.id).value }
+        for text in texts { _ = await model.addItem(text, to: list.id).value }
         return list
     }
 

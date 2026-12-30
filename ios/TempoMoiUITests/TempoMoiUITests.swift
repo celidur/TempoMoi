@@ -12,18 +12,17 @@ final class TempoMoiUITests: XCTestCase {
         addItems(["Lait", "Pain", "Tomates"], in: app)
         attachScreenshot("ajout")
 
-        app.buttons["Pain"].tap()
-        let checked = app.buttons.matching(NSPredicate(format: "label == 'Pain' AND value == 'Terminé'")).firstMatch
-        XCTAssert(checked.waitForExistence(timeout: 5))
+        row("Pain", "À faire", in: app).tap()
+        XCTAssert(row("Pain", "Terminé", in: app).waitForExistence(timeout: 5))
         XCTAssert(app.staticTexts["Terminés"].exists)
 
-        app.buttons["Lait"].swipeLeft()
+        row("Lait", "À faire", in: app).swipeLeft()
         app.buttons["Supprimer"].firstMatch.tap()
         XCTAssert(app.buttons["Annuler"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Lait"].exists)
+        XCTAssertFalse(row("Lait", "À faire", in: app).exists)
         attachScreenshot("annuler")
         app.buttons["Annuler"].tap()
-        XCTAssert(app.buttons["Lait"].waitForExistence(timeout: 5))
+        XCTAssert(row("Lait", "À faire", in: app).waitForExistence(timeout: 5))
         attachInBothAppearances("detail")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -41,7 +40,7 @@ final class TempoMoiUITests: XCTestCase {
         app.buttons["Créer une liste"].tap()
         createList("Courses", in: app)
         addItems(["Lait"], in: app)
-        XCTAssert(app.buttons["Lait"].isHittable)
+        XCTAssert(row("Lait", "À faire", in: app).isHittable)
         attachScreenshot("grand-texte")
     }
 
@@ -77,9 +76,14 @@ final class TempoMoiUITests: XCTestCase {
         field.tap()
         for text in texts {
             app.typeText(text + "\n")
-            XCTAssert(app.buttons[text].waitForExistence(timeout: 5))
+            XCTAssert(row(text, "À faire", in: app).waitForExistence(timeout: 5))
         }
         XCTAssert(app.keyboards.firstMatch.exists)
+    }
+
+    private func row(_ text: String, _ state: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND value == %@", text, state)).firstMatch
     }
 
     private func attachInBothAppearances(_ name: String) {
