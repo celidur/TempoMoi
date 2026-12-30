@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import uniffi.tempomoi_ffi.ListKind
 import uniffi.tempomoi_ffi.ListSummary
 
 private const val NEW_LIST = ""
@@ -73,6 +75,7 @@ fun ListsScreen(lists: List<ListSummary>, state: UiState, model: AppViewModel, s
                 containerColor = MaterialTheme.colorScheme.primary,
             ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.new_list)) }
         },
+        bottomBar = { TabBar(Tab.LISTS, model::show) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (lists.isEmpty()) EmptyState(
@@ -172,6 +175,8 @@ private fun ListRow(
 }
 
 @Composable
-fun progressText(list: ListSummary): String =
-    if (list.total == 0u) stringResource(R.string.empty)
-    else stringResource(R.string.progress, list.done.toInt(), list.total.toInt())
+fun progressText(list: ListSummary): String = when {
+    list.total == 0u -> stringResource(R.string.empty)
+    list.kind == ListKind.TEMPLATE -> pluralStringResource(R.plurals.template_items, list.total.toInt(), list.total.toInt())
+    else -> stringResource(R.string.progress, list.done.toInt(), list.total.toInt())
+}

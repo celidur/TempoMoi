@@ -2,6 +2,25 @@
     <string name="app_name" translatable="false">TempoMoi</string>
 
     <string name="lists">Listes</string>
+    <string name="today_title">Aujourd’hui</string>
+    <string name="late">En retard</string>
+    <string name="routines">Routines</string>
+    <string name="later_today">Plus tard aujourd’hui</string>
+    <string name="nothing_today_title">Rien de prévu aujourd’hui</string>
+    <string name="nothing_today_text">Vos rappels et vos routines du jour s’afficheront ici.</string>
+    <string name="see_lists">Voir mes listes</string>
+    <string name="routine_done">Terminée</string>
+    <string name="settings">Réglages</string>
+    <string name="day_start">Début de journée</string>
+    <string name="day_start_text">Les routines se remettent à zéro à cette heure.</string>
+    <string name="use_template">Utiliser ce modèle</string>
+    <string name="create_copy">Créer la liste</string>
+    <plurals name="template_items">
+        <item quantity="one">%d élément</item>
+        <item quantity="many">%d éléments</item>
+        <item quantity="other">%d éléments</item>
+    </plurals>
+    <string name="long_press_hint">Appui long pour modifier un élément ou ajouter un rappel.</string>
     <string name="new_list">Nouvelle liste</string>
     <string name="edit_list">Modifier la liste</string>
     <string name="no_lists_title">Aucune liste</string>
@@ -60,6 +79,7 @@
     <string name="days_between">Nombre de jours entre deux rappels</string>
     <string name="due">%1$s à %2$s</string>
     <string name="today">Aujourd’hui</string>
+    <string name="yesterday">Hier</string>
     <string name="tomorrow">Demain</string>
     <string name="alert_text">C’est l’heure</string>
     <string name="alert_done">Fait</string>
@@ -78,6 +98,8 @@
     <string name="edit">Modifier</string>
     <string name="delete">Supprimer</string>
     <string name="save">Enregistrer</string>
+    <string name="check">Cocher</string>
+    <string name="uncheck">Décocher</string>
     <string name="undo">Annuler</string>
     <string name="retry">Réessayer</string>
     <string name="back">Retour</string>

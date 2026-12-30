@@ -11,12 +11,15 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.getSystemService
 import androidx.lifecycle.ViewModelProvider
 import java.time.Duration
@@ -116,6 +119,7 @@ class RemindersTest {
 
     private fun openCourses() {
         ui.runOnUiThread { ViewModelProvider(ui.activity)[AppViewModel::class.java].reload() }
+        ui.onNode(hasText("Listes") and isSelectable()).performClick()
         see("Courses")
         ui.onNodeWithText("Courses").performClick()
         ui.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
@@ -262,7 +266,7 @@ class RemindersTest {
         }
         openCourses()
         see("Lait")
-        ui.onNodeWithText("Lait").performClick()
+        ui.onNodeWithText("Lait").performTouchInput { longClick() }
         see("Ajouter un rappel")
         ui.onNodeWithText("Ajouter un rappel").performScrollTo().performClick()
         see("Jours de la semaine")
@@ -290,7 +294,7 @@ class RemindersTest {
             list.id to item.id
         }
         openCourses()
-        ui.onNodeWithText("Lait").performClick()
+        ui.onNodeWithText("Lait").performTouchInput { longClick() }
         see("Ajouter un rappel")
         ui.onNodeWithText("Ajouter un rappel").performScrollTo().performClick()
         see("Jamais")

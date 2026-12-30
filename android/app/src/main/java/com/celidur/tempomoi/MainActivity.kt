@@ -17,10 +17,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model: AppViewModel by viewModels { AppViewModel.Factory }
@@ -39,11 +49,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openFrom(intent)
         setContent { TempoMoiTheme { App(model) } }
         keepSplashUntilLoaded()
-    }
-
-    override fun onStart() {
-        super.onStart()
-        model.onStart()
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.whileVisible() } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -102,22 +108,26 @@ fun App(model: AppViewModel) {
 
     AlertPermissions(state.permissionStep, model)
 
-    BackHandler(enabled = state.openId != null, onBack = model::close)
+    BackHandler(enabled = state.openId != null || state.tab != Tab.TODAY) {
+        if (state.openId != null) model.close() else model.show(Tab.TODAY)
+    }
 
     AnimatedContent(
-        targetState = state.openId,
+        targetState = Screen(state.openId, state.tab),
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         transitionSpec = {
-            val direction = if (targetState != null) 1 else -1
-            (slideInHorizontally { direction * it / 8 } + fadeIn()) togetherWith
+            val direction = if (targetState.openId != null) 1 else -1
+            if (targetState.openId == initialState.openId) fadeIn() togetherWith fadeOut()
+            else (slideInHorizontally { direction * it / 8 } + fadeIn()) togetherWith
                 (slideOutHorizontally { -direction * it / 8 } + fadeOut())
         },
         label = "screen",
-    ) { openId ->
-        screens.SaveableStateProvider(openId ?: "lists") {
+    ) { (openId, tab) ->
+        screens.SaveableStateProvider(openId ?: tab.name) {
             when {
                 state.loadFailed -> LoadError(model::reload)
                 state.lists == null -> Box(Modifier.fillMaxSize())
+                openId == null && tab == Tab.TODAY -> TodayScreen(state, model, snackbar)
                 openId == null -> ListsScreen(state.lists.orEmpty(), state, model, snackbar)
                 else -> DetailScreen(
                     list = state.lists?.find { it.id == openId } ?: state.detail?.list?.takeIf { it.id == openId },
@@ -128,5 +138,19 @@ fun App(model: AppViewModel) {
                 )
             }
         }
+    }
+}
+
+private data class Screen(val openId: String?, val tab: Tab)
+
+@Composable
+fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) = NavigationBar {
+    Tab.entries.forEach {
+        NavigationBarItem(
+            it == selected,
+            { onSelect(it) },
+            { Icon(painterResource(it.icon), null) },
+            label = { Text(stringResource(it.label)) },
+        )
     }
 }

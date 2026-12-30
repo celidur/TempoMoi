@@ -26,6 +26,7 @@ import uniffi.tempomoi_ffi.Alert
 import uniffi.tempomoi_ffi.ListSummary
 import uniffi.tempomoi_ffi.Store
 import uniffi.tempomoi_ffi.StoreException
+import uniffi.tempomoi_ffi.Today
 
 /** Relie les échéances du cœur Rust aux alarmes et aux notifications d'Android. À appeler dans `Storage.run`. */
 class Reminders(private val app: Application) {
@@ -65,6 +66,20 @@ class Reminders(private val app: Application) {
      * que rappeler cette fonction. Une alerte retardée, ou échue téléphone éteint, est donc rattrapée ici.
      */
     fun refresh(store: Store) {
+        catchUp(store)
+        try {
+            val next = store.upcomingAlerts(TimeZone.getDefault().id, clock(), ALARM_LIMIT.toUInt())
+            schedule(next.map(Alert::atMillis).distinct())
+        } catch (e: StoreException) {
+            Log.e(TAG, "Alertes non programmées", e)
+        }
+    }
+
+    /**
+     * Montre les alertes échues, puis remet les routines à zéro. L'ordre compte : décoché trop tôt,
+     * un élément fait hier avant l'heure de son rappel semblerait oublié.
+     */
+    fun catchUp(store: Store) {
         try {
             val now = clock()
             val since = (readShownThrough() ?: now).coerceIn(now - CATCH_UP, now)
@@ -75,11 +90,11 @@ class Reminders(private val app: Application) {
                 .associateBy(Alert::reminderId)
                 .values.forEach(::show)
             shownThrough.writeText(now.toString())
-            schedule(store.upcomingAlerts(zone, now, ALARM_LIMIT.toUInt()).map(Alert::atMillis).distinct())
+            store.resetRoutines(zone, now)
         } catch (e: StoreException) {
-            Log.e(TAG, "Alertes non programmées", e)
+            Log.e(TAG, "Remise à zéro impossible", e)
         } catch (e: IOException) {
-            Log.e(TAG, "Alertes non programmées", e)
+            Log.e(TAG, "Remise à zéro impossible", e)
         }
     }
 
@@ -96,13 +111,24 @@ class Reminders(private val app: Application) {
         }
     }
 
+    /** À lire après `catchUp`, pour que les cases des routines soient à jour. */
+    fun today(store: Store): Today =
+        try {
+            store.today(TimeZone.getDefault().id, clock())
+        } catch (e: StoreException.InvalidReminder) {
+            Log.e(TAG, "Journée illisible", e)
+            Today(emptyList(), emptyList(), emptyList())
+        }
+
     fun complete(store: Store, reminderId: String, occurrence: String) =
         answer(store, reminderId, occurrence) { completeOccurrence(reminderId, occurrence) }
 
     fun snooze(store: Store, reminderId: String, occurrence: String) =
         answer(store, reminderId, occurrence) {
-            snoozeOccurrence(reminderId, occurrence, clock() + SNOOZE.inWholeMilliseconds)
+            snoozeOccurrence(reminderId, occurrence, snoozeEnd())
         }
+
+    fun snoozeEnd(): Long = clock() + SNOOZE.inWholeMilliseconds
 
     private fun answer(store: Store, reminderId: String, occurrence: String, action: Store.() -> Unit) {
         try {
@@ -114,7 +140,7 @@ class Reminders(private val app: Application) {
             Log.e(TAG, "Réponse non enregistrée", e)
             return
         }
-        notifications.cancel(tag(reminderId, occurrence), NOTIFICATION_ID)
+        dismiss(reminderId, occurrence)
         refresh(store)
     }
 
@@ -122,6 +148,9 @@ class Reminders(private val app: Application) {
     fun dismiss(reminderId: String) = notifications.activeNotifications
         .filter { it.tag?.startsWith(tag(reminderId, "")) == true }
         .forEach { notifications.cancel(it.tag, it.id) }
+
+    fun dismiss(reminderId: String, occurrence: String) =
+        notifications.cancel(tag(reminderId, occurrence), NOTIFICATION_ID)
 
     private fun tag(reminderId: String, occurrence: String) = "$reminderId/$occurrence"
 
