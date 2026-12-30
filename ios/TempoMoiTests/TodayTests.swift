@@ -61,9 +61,9 @@ struct TodayTests {
         let target = try await makeList("Matin", .routine, item: "Vitamines")
         await startDay(at: hours(2))
         await remind(target, at: hours(1), rule: .daily)
-        let before = try #require(model.nextAlerts[target])
+        let before = try #require(model.nextAlerts[target]?.date)
         await model.toggle(try #require(model.detail?.items.first)).value
-        let after = try #require(model.nextAlerts[target])
+        let after = try #require(model.nextAlerts[target]?.date)
         #expect(after > before)
         await model.scheduling?.value
         #expect(center.pending.first?.date == after)

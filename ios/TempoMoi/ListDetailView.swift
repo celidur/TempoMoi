@@ -139,7 +139,7 @@ struct ListDetailView: View {
 
     private var isTemplate: Bool { list.kind == .template }
 
-    private func reminder(of item: Item) -> Date? {
+    private func reminder(of item: Item) -> Alert? {
         model.nextAlerts[ReminderTarget(listID: item.listId, itemID: item.id)]
     }
 
@@ -189,7 +189,7 @@ private struct ItemRow: View {
     let item: Item
     let isTemplate: Bool
     let color: Color
-    let reminder: Date?
+    let reminder: Alert?
     let action: () -> Void
 
     private var checked: Bool { item.checked && !isTemplate }
@@ -211,7 +211,7 @@ private struct ItemRow: View {
                     if let note = item.note {
                         Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
-                    if let reminder { ReminderLabel(date: reminder) }
+                    if let reminder { ReminderLabel(alert: reminder) }
                 }
                 Spacer(minLength: 0)
                 if let quantity = item.quantity {

@@ -100,7 +100,11 @@
     "Ajouter un élément": {},
     "Ajoutez ce qui vous fait envie, et son prix.": {},
     "Ajoutez un premier élément ci-dessous.": {},
+    "Alarme": {},
+    "Alarme : %@": {},
+    "Alarmes désactivées": {},
     "Annuler": {},
+    "Arrêter": {},
     "Aucun": {},
     "Aucun élément": {},
     "Aucune liste": {},
@@ -242,6 +246,7 @@
         }
       }
     },
+    "Le rappel est enregistré, mais il arrivera comme une simple notification.": {},
     "Le rappel est enregistré, mais il ne sonnera pas tant que les notifications sont désactivées.": {},
     "Le texte est vide.": {},
     "Les routines se remettent à zéro à cette heure.": {},
@@ -340,6 +345,7 @@
     },
     "Sire Scroll": {},
     "Soleil": {},
+    "Sonne même en silencieux.": {},
     "Supprimer": {},
     "Supprimer le rappel": {},
     "Terminé": {},
@@ -358,6 +364,7 @@
     "« %@ » supprimé": {},
     "« %@ » supprimée": {},
     "À faire": {},
+    "Échéance": {},
     "Élément": {},
     "Étoile": {}
   },

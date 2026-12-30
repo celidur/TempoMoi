@@ -37,6 +37,14 @@ enum Sheet: Identifiable {
     }
 }
 
+/// Réponse aux demandes d'autorisation, au moment d'enregistrer un rappel.
+enum AlertPermission {
+    case allowed
+    /// L'alarme sera une simple notification.
+    case alarmsRefused
+    case refused
+}
+
 enum HomeTab {
     case today, lists, game
 }
@@ -45,7 +53,7 @@ enum HomeTab {
 final class AppModel {
     private(set) var lists: [ListSummary]?
     private(set) var detail: ListDetail?
-    private(set) var nextAlerts: [ReminderTarget: Date] = [:]
+    private(set) var nextAlerts: [ReminderTarget: Alert] = [:]
     private(set) var today: Today?
     /// En minutes après minuit.
     private(set) var dayStart = 0
@@ -310,9 +318,9 @@ final class AppModel {
 
     @discardableResult
     func setReminder(_ draft: ReminderDraft, for target: ReminderTarget) -> Task<Reminder?, Never> {
-        let (startsAt, rule) = (draft.startsAt, draft.repeat)
+        let (startsAt, rule, alarm) = (draft.startsAt, draft.repeat, draft.alarm)
         return perform {
-            try $0.setReminder(listId: target.listID, itemId: target.itemID, startsAt: startsAt, repeat: rule)
+            try $0.setReminder(listId: target.listID, itemId: target.itemID, startsAt: startsAt, repeat: rule, alarm: alarm)
         }
     }
 
@@ -322,11 +330,14 @@ final class AppModel {
     }
 
     /// Le système ne garde aucune alerte sans autorisation : on les reprogramme une fois accordée.
-    func allowAlerts() async -> Bool {
-        guard await alertCenter.requestAuthorization() else { return false }
-        load()
-        return true
+    func allowAlerts(alarm: Bool = false) async -> AlertPermission {
+        defer { load() }
+        if alarm, alertCenter.offersAlarms, await alertCenter.requestAlarms() { return .allowed }
+        guard await alertCenter.requestAuthorization() else { return .refused }
+        return alarm && alertCenter.offersAlarms ? .alarmsRefused : .allowed
     }
+
+    var offersAlarms: Bool { alertCenter.offersAlarms }
 
     /// Se termine quand les alertes sont reprogrammées : l'app peut être suspendue juste après.
     func handle(_ action: AlertAction) async {
@@ -370,11 +381,11 @@ final class AppModel {
         }
     }
 
-    private func schedule(_ alerts: [Alert]) {
+    private func schedule(_ alerts: [Alert], late: [Alert]) {
         let previous = scheduling
         scheduling = Task { [alertCenter] in
             await previous?.value
-            await alertCenter.replacePending(with: alerts)
+            await alertCenter.replacePending(with: alerts, late: late)
         }
     }
 
@@ -415,7 +426,7 @@ final class AppModel {
                 }
                 if current == revision {
                     show(snapshot)
-                    schedule(snapshot.alerts)
+                    schedule(snapshot.alerts, late: snapshot.today.late)
                     refreshLater(snapshot, now: now)
                 }
                 let value = try result.get()
@@ -474,7 +485,7 @@ private struct Snapshot: Sendable {
     let lists: [ListSummary]
     let detail: ListDetail?
     let alerts: [Alert]
-    let nextAlerts: [ReminderTarget: Date]
+    let nextAlerts: [ReminderTarget: Alert]
     let today: Today
     let dayStart: Int
     let game: Game
@@ -489,8 +500,9 @@ private struct Snapshot: Sendable {
         alerts = try store.upcomingAlerts(timeZone: zone, nowMillis: now, limit: SystemAlertCenter.limit)
         let next = try lists.flatMap { try store.nextAlerts(listId: $0.id, timeZone: zone, nowMillis: now) }
         nextAlerts = Dictionary(
-            next.map { (ReminderTarget(listID: $0.listId, itemID: $0.itemId), $0.date) },
-            uniquingKeysWith: min
+            next.map { (ReminderTarget(listID: $0.listId, itemID: $0.itemId), $0) },
+            // Triées par date dans chaque liste.
+            uniquingKeysWith: { first, _ in first }
         )
         today = try store.today(timeZone: zone, nowMillis: now)
         dayStart = Int(try store.dayStart())

@@ -151,7 +151,11 @@ struct ItemEditor: View {
                         ReminderEditor(model: model, target: target)
                     } label: {
                         LabeledContent("Rappel") {
-                            if let date = model.nextAlerts[target] { Text(date.reminderText) } else { Text("Aucun") }
+                            if let next = model.nextAlerts[target] {
+                                Text(next.date.reminderText)
+                            } else {
+                                Text("Aucun")
+                            }
                         }
                     }
                 }

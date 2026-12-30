@@ -27,6 +27,7 @@ struct ReminderDraft: Equatable, Sendable {
     var every = 2
     /// De 1 (lundi) à 7 (dimanche), comme dans le cœur.
     var days: Set<UInt8>
+    var alarm = false
 
     init(date: Date) {
         self.date = date
@@ -36,6 +37,7 @@ struct ReminderDraft: Equatable, Sendable {
 
     init(_ reminder: Reminder) {
         self.init(date: Self.localTime.date(from: reminder.startsAt) ?? .nextReminder)
+        alarm = reminder.alarm
         switch reminder.repeat {
         case .never: rule = .never
         case .days(every: 1): rule = .daily
@@ -98,6 +100,12 @@ extension Date {
         formatter.doesRelativeDateFormatting = true
         return formatter.string(from: self)
     }
+}
 
-    var reminderLabel: String { String(localized: "Rappel : \(reminderText)") }
+extension Alert {
+    var reminderLabel: String {
+        alarm
+            ? String(localized: "Alarme : \(date.reminderText)")
+            : String(localized: "Rappel : \(date.reminderText)")
+    }
 }

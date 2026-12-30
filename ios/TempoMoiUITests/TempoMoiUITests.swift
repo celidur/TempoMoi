@@ -246,6 +246,53 @@ final class TempoMoiUITests: XCTestCase {
         attachScreenshot("jeu-recompense")
     }
 
+    /// Va jusqu'à la vraie alarme du système : « Plus tard » doit la reporter sans ouvrir l'app.
+    func testAlarmRingsAndIsPostponed() throws {
+        let app = launch("--soon", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        openLists(in: app)
+        app.buttons["Créer une liste"].tap()
+        createList("Courses", in: app)
+        addItems(["Four"], in: app)
+        app.buttons["Modifier : Four"].tap()
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
+        XCTAssert(link.waitForExistence(timeout: 5))
+        link.tap()
+        let page = app.navigationBars["Rappel"]
+        XCTAssert(page.waitForExistence(timeout: 5))
+        let alarm = app.switches["Alarme"].firstMatch
+        XCTAssert(alarm.waitForExistence(timeout: 5))
+        alarm.switches.firstMatch.tap()
+        XCTAssertEqual(alarm.value as? String, "1")
+        attachScreenshot("rappel-alarme")
+        page.buttons["Enregistrer"].tap()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
+        XCTAssert(allow.waitForExistence(timeout: 10))
+        allow.tap()
+        XCTAssert(page.waitForNonExistence(timeout: 5))
+        app.buttons["Enregistrer"].tap()
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Four, Alarme'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 5))
+        let before = row.label
+        attachScreenshot("reveil")
+
+        XCUIDevice.shared.press(.home)
+        let later = springboard.buttons["Plus tard"].firstMatch
+        let rang = later.waitForExistence(timeout: 150)
+        attachScreenshot("alarme")
+        if !rang { print("** Alarme absente : \(springboard.debugDescription.prefix(3000))") }
+        XCTAssert(rang)
+        later.tap()
+        XCTAssert(later.waitForNonExistence(timeout: 10))
+        XCTAssertNotEqual(app.state, .runningForeground)
+
+        app.activate()
+        XCTAssert(row.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(row.label, before)
+    }
+
     private func openLists(in app: XCUIApplication) {
         XCTAssert(app.tabBars.buttons["Listes"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Listes"].tap()
