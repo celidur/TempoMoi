@@ -100,7 +100,7 @@ private struct RewardRow: View {
     let game: Game
 
     var body: some View {
-        HStack(spacing: 12) {
+        PriceRow {
             Button { model.sheet = .reward(reward) } label: {
                 Text(reward.name)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -109,7 +109,7 @@ private struct RewardRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Modifier : \(reward.name)")
             Button { model.buyReward(reward) } label: {
-                Text("\(Int(reward.cost)) points").monospacedDigit().frame(minHeight: 32)
+                Text("\(Int(reward.cost)) points").monospacedDigit().fixedSize().frame(minHeight: 32)
             }
             .buttonStyle(.bordered)
             .foregroundStyle(available ? Color.primary : .secondary)
