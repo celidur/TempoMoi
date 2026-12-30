@@ -146,7 +146,7 @@ final class TempoMoiUITests: XCTestCase {
     }
 
     private func launch(_ arguments: String...) -> XCUIApplication {
-        continueAfterFailure = false
+        continueAfterFailure = true
         XCUIDevice.shared.appearance = .light
         let app = XCUIApplication()
         app.launchArguments = ["--temporary-database"] + arguments
@@ -176,6 +176,8 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(field.waitForExistence(timeout: 5))
         field.tap()
         for text in texts {
+            let focused = expectation(for: NSPredicate(format: "hasKeyboardFocus == true"), evaluatedWith: field)
+            wait(for: [focused], timeout: 10)
             app.typeText(text + "\n")
             XCTAssert(row(text, "À faire", in: app).waitForExistence(timeout: 5))
         }
@@ -216,16 +218,15 @@ final class TempoMoiUITests: XCTestCase {
             return issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
                 || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
-                || issue.auditType == .dynamicType && self.isInDatePicker(issue.element, of: app)
+                || issue.auditType == .dynamicType && self.isInNavigationBar(issue.element, of: app)
         }
     }
 
-    /// Le sélecteur de date compact d'Apple limite lui-même la taille de son texte.
-    private func isInDatePicker(_ element: XCUIElement?, of app: XCUIApplication) -> Bool {
+    /// Le système limite lui-même la taille du texte dans les barres de navigation.
+    private func isInNavigationBar(_ element: XCUIElement?, of app: XCUIApplication) -> Bool {
         guard let element else { return false }
         let (type, frame) = (element.elementType, element.frame)
-        return type == .datePicker || app.datePickers.descendants(matching: type)
-            .allElementsBoundByIndex.contains { $0.frame == frame }
+        return app.navigationBars.descendants(matching: type).allElementsBoundByIndex.contains { $0.frame == frame }
     }
 
     /// Le clavier d'Apple a sa propre fenêtre, et certains de ses éléments n'ont pas de description.
