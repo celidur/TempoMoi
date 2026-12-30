@@ -2,7 +2,7 @@ import XCTest
 
 @MainActor
 final class TempoMoiUITests: XCTestCase {
-    func testCreatesListThenAddsAndChecksItem() {
+    func testCreatesListThenAddsAndChecksItem() throws {
         let app = launch()
         XCTAssert(app.staticTexts["Aucune liste"].waitForExistence(timeout: 15))
         attachScreenshot("vide")
@@ -12,6 +12,14 @@ final class TempoMoiUITests: XCTestCase {
         addItems(["Lait", "Pain", "Tomates"], in: app)
         attachScreenshot("ajout")
 
+        row("Tomates", "À faire", in: app).press(forDuration: 1, thenDragTo: row("Lait", "À faire", in: app))
+        let moved = NSPredicate { _, _ in
+            MainActor.assumeIsolated {
+                self.row("Tomates", "À faire", in: app).frame.minY < self.row("Pain", "À faire", in: app).frame.minY
+            }
+        }
+        wait(for: [expectation(for: moved, evaluatedWith: nil)], timeout: 5)
+
         row("Pain", "À faire", in: app).tap()
         XCTAssert(row("Pain", "Terminé", in: app).waitForExistence(timeout: 5))
         XCTAssert(app.staticTexts["Terminés"].exists)
@@ -20,10 +28,10 @@ final class TempoMoiUITests: XCTestCase {
         app.buttons["Supprimer"].firstMatch.tap()
         XCTAssert(app.buttons["Annuler"].waitForExistence(timeout: 5))
         XCTAssertFalse(row("Lait", "À faire", in: app).exists)
+        XCTAssertLessThanOrEqual(app.buttons["Annuler"].frame.maxY, app.textFields["Ajouter un élément"].frame.minY)
         attachScreenshot("annuler")
         app.buttons["Annuler"].tap()
         XCTAssert(row("Lait", "À faire", in: app).waitForExistence(timeout: 5))
-        attachInBothAppearances("detail")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssert(app.staticTexts["1 sur 3"].waitForExistence(timeout: 5))
@@ -31,10 +39,15 @@ final class TempoMoiUITests: XCTestCase {
         createList("Valise", type: "Modèle", in: app)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssert(app.staticTexts["Aucun élément"].waitForExistence(timeout: 5))
-        attachInBothAppearances("listes")
+        XCTAssert(app.buttons["Modifier"].exists)
+        try inspectInBothAppearances("listes", in: app)
+
+        app.staticTexts["Courses"].tap()
+        XCTAssert(row("Pain", "Terminé", in: app).waitForExistence(timeout: 5))
+        try inspectInBothAppearances("detail", in: app)
     }
 
-    func testStaysUsableWithLargeText() {
+    func testStaysUsableWithLargeText() throws {
         let app = launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
         XCTAssert(app.buttons["Créer une liste"].waitForExistence(timeout: 15))
         app.buttons["Créer une liste"].tap()
@@ -42,6 +55,7 @@ final class TempoMoiUITests: XCTestCase {
         addItems(["Lait"], in: app)
         XCTAssert(row("Lait", "À faire", in: app).isHittable)
         attachScreenshot("grand-texte")
+        try audit(app)
     }
 
     private func launch(_ arguments: String...) -> XCUIApplication {
@@ -86,11 +100,20 @@ final class TempoMoiUITests: XCTestCase {
             .matching(NSPredicate(format: "label == %@ AND value == %@", text, state)).firstMatch
     }
 
-    private func attachInBothAppearances(_ name: String) {
+    private func inspectInBothAppearances(_ name: String, in app: XCUIApplication) throws {
         attachScreenshot("\(name)-clair")
+        try audit(app)
         XCUIDevice.shared.appearance = .dark
         attachScreenshot("\(name)-sombre")
+        try audit(app)
         XCUIDevice.shared.appearance = .light
+    }
+
+    private func audit(_ app: XCUIApplication) throws {
+        try app.performAccessibilityAudit { issue in
+            print("AUDIT \(issue.compactDescription) | \(issue.detailedDescription) | \(issue.element?.debugDescription.prefix(300) ?? "-")".replacingOccurrences(of: "\n", with: " "))
+            return true
+        }
     }
 
     private func attachScreenshot(_ name: String) {

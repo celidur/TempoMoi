@@ -20,7 +20,7 @@ struct ListsView: View {
                 if isEmpty == true { editMode = .inactive }
             }
             .safeAreaInset(edge: .bottom) {
-                UndoBanner(model: model, listID: nil).padding(.horizontal)
+                UndoBanner(model: model, listID: nil)
             }
     }
 

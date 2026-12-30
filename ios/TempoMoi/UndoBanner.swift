@@ -19,6 +19,7 @@ struct UndoBanner: View {
             .padding(.horizontal)
             .background(.regularMaterial, in: .rect(cornerRadius: 16))
             .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+            .padding([.horizontal, .bottom])
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: undo.id) {
                 AccessibilityNotification.Announcement(undo.message).post()

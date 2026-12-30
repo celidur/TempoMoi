@@ -45,7 +45,17 @@ jobs:
           xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
             -destination "id=$SIMULATOR" -parallel-testing-enabled NO \
             -derivedDataPath build/derived -resultBundlePath build/result.xcresult CODE_SIGNING_ALLOWED=NO \
-            | grep -E '(error|warning):|^(✔|✘|◇)|Test (Case|Suite|run)|Executed|\*\*|failed'
+            | grep -E '(error|warning):|^(✔|✘|◇)|Test (Case|Suite|run)|Executed|\*\*|failed|AUDIT'
+      - name: Essai iPad
+        if: ${{ !cancelled() }}
+        working-directory: ios
+        run: |
+          set -o pipefail
+          udid=$(xcrun simctl list devices available | grep -E '^ +iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi -destination "id=$udid" -parallel-testing-enabled NO \
+            -only-testing:TempoMoiUITests/TempoMoiUITests/testStaysUsableWithLargeText \
+            -derivedDataPath build/derived CODE_SIGNING_ALLOWED=NO \
+            | grep -E '(error|warning):|Test (Case|Suite|run)|Executed|\*\*|failed|AUDIT'
       - name: Extraire les captures d'écran
         if: always()
         working-directory: ios

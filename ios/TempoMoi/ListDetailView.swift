@@ -14,7 +14,7 @@ struct ListDetailView: View {
             items(color: color)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     VStack(spacing: 0) {
-                        UndoBanner(model: model, listID: list.id).padding([.horizontal, .bottom])
+                        UndoBanner(model: model, listID: list.id)
                         addBar { proxy.scrollTo($0, anchor: .bottom) }
                     }
                 }

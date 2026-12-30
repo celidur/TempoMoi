@@ -27,9 +27,11 @@ struct TempoMoiApp: App {
 
 struct RootView: View {
     @Bindable var model: AppModel
+    // Sans ça, un iPad en portrait démarre avec les listes cachées.
+    @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             ListsView(model: model)
         } detail: {
             if let list = model.selectedList {
@@ -38,6 +40,7 @@ struct RootView: View {
                 ContentUnavailableView("Choisissez une liste", systemImage: "checklist")
             }
         }
+        .navigationSplitViewStyle(.balanced)
         .sheet(item: $model.sheet) { sheet in
             Group {
                 switch sheet {
