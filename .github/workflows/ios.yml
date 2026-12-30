@@ -51,7 +51,7 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
-          # Signée localement : sinon, iOS 26 n'exécute presque jamais « Plus tard » sur une alarme.
+          # Signée localement : sinon, iOS 26 ne retrouve pas l'action « Plus tard » d'une alarme (ActionNotFound).
           xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
             -destination "id=$SIMULATOR" -parallel-testing-enabled NO \
             -derivedDataPath build/derived -resultBundlePath build/result.xcresult \

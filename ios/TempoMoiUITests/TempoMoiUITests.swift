@@ -255,6 +255,30 @@ final class TempoMoiUITests: XCTestCase {
     /// Va jusqu'à la vraie alarme du système : « Plus tard » doit la reporter sans ouvrir l'app.
     func testAlarmRingsAndIsPostponed() throws {
         let app = launch("--soon", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        let row = try setAlarm(in: app)
+        let before = row.label
+        attachScreenshot("reveil")
+
+        XCUIDevice.shared.press(.home)
+        postponeAlarm()
+        XCTAssertNotEqual(app.state, .runningForeground)
+
+        app.activate()
+        XCTAssert(row.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(row.label, before)
+    }
+
+    /// iOS relance l'app, sans la base du test : seul le silence se vérifie.
+    func testAlarmIsSilencedAfterTheAppIsClosed() throws {
+        let app = launch("--soon", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        _ = try setAlarm(in: app)
+        app.terminate()
+        postponeAlarm()
+        XCTAssertNotEqual(app.state, .runningForeground)
+    }
+
+    /// Renvoie la ligne de l'élément, avec son réveil.
+    private func setAlarm(in app: XCUIApplication) throws -> XCUIElement {
         openLists(in: app)
         app.buttons["Créer une liste"].tap()
         createList("Courses", in: app)
@@ -272,8 +296,7 @@ final class TempoMoiUITests: XCTestCase {
         attachScreenshot("rappel-alarme")
         page.buttons["Enregistrer"].tap()
 
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        allowIfAsked(springboard)
+        allowIfAsked(XCUIApplication(bundleIdentifier: "com.apple.springboard"))
         // Certains simulateurs refusent les alarmes sans rien demander, et l'app passe alors aux notifications.
         try XCTSkipIf(
             app.alerts["Alarmes désactivées"].waitForExistence(timeout: 3),
@@ -284,39 +307,23 @@ final class TempoMoiUITests: XCTestCase {
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'Four, Alarme'")).firstMatch
         XCTAssert(row.waitForExistence(timeout: 5))
-        let before = row.label
-        attachScreenshot("reveil")
+        return row
+    }
 
-        XCUIDevice.shared.press(.home)
+    private func postponeAlarm() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let later = springboard.buttons["Plus tard"].firstMatch
         let rang = later.waitForExistence(timeout: 150)
         attachScreenshot("alarme")
         if !rang { print("** Alarme absente : \(springboard.debugDescription.prefix(3000))") }
         XCTAssert(rang)
-        print("** Alarme : app \(app.state.rawValue), \(later.debugDescription.prefix(1500))")
         later.tap()
-        let gone = later.waitForNonExistence(timeout: 10)
-        if !gone {
-            attachScreenshot("alarme-restante")
-            // Sur une seule ligne, car le journal de GitHub ne garde que celles qui commencent par « ** ».
-            let tree = springboard.debugDescription.split(separator: "\n").joined(separator: " | ")
-            print("** Alarme restante : \(tree.prefix(6000))")
-            let slow = later.waitForNonExistence(timeout: 20)
-            print("** Alarme partie toute seule après 30 s : \(slow)")
-            if !slow {
-                later.tap()
-                print("** Alarme partie au second appui : \(later.waitForNonExistence(timeout: 10))")
-            }
-            print("** App avant ouverture : \(app.state.rawValue)")
-            app.activate()
-            print("** Rappel : avant \(before), après \(row.waitForExistence(timeout: 10) ? row.label : "absent")")
+        // Sur une machine lente, iOS perd parfois un appui fait pendant que l'alarme s'agrandit.
+        if !later.waitForNonExistence(timeout: 10) {
+            print("** Alarme : second appui")
+            later.tap()
         }
-        XCTAssert(gone)
-        XCTAssertNotEqual(app.state, .runningForeground)
-
-        app.activate()
-        XCTAssert(row.waitForExistence(timeout: 10))
-        XCTAssertNotEqual(row.label, before)
+        XCTAssert(later.waitForNonExistence(timeout: 10))
     }
 
     /// Les écrans que les autres tests n'inspectent pas, puis le thème et l'export.

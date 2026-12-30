@@ -90,22 +90,25 @@ struct SnoozeAlarmIntent: LiveActivityIntent {
         occurrence = alert.occurrence
     }
 
-    @MainActor
     func perform() async throws -> some IntentResult {
-        // Un bouton sur mesure ne coupe pas l'alarme : elle se tait avant tout le reste.
-        let log = Logger(subsystem: "com.celidur.tempomoi", category: "alarmes")
-        log.notice("Plus tard : début")
+        // Un bouton sur mesure ne coupe pas l'alarme : elle se tait d'abord, même si l'affichage est occupé.
         if let id = UUID(uuidString: alarmID) {
-            do {
-                try AlarmManager.shared.stop(id: id)
-                log.notice("Plus tard : alarme coupée")
-            } catch {
-                log.error("Plus tard : alarme non coupée, \(error)")
-            }
+            do { try AlarmManager.shared.stop(id: id) } catch { Self.log.error("Alarme non coupée : \(error)") }
         }
-        await SystemAlertCenter.current?.model?.handle(.snooze(reminderID: reminderID, occurrence: occurrence))
-        log.notice("Plus tard : fin")
+        await snooze()
         return .result()
+    }
+
+    private static let log = Logger(subsystem: "com.celidur.tempomoi", category: "alarmes")
+
+    @MainActor
+    private func snooze() async {
+        // Créé par `TempoMoiApp.init`, y compris quand iOS relance l'app fermée pour ce bouton.
+        guard let model = SystemAlertCenter.current?.model else {
+            Self.log.error("Plus tard ignoré : modèle absent")
+            return
+        }
+        await model.handle(.snooze(reminderID: reminderID, occurrence: occurrence))
     }
 }
 

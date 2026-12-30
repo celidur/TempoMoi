@@ -15,11 +15,9 @@ jobs:
       matrix:
         include:
           # Des machines séparées : les répétitions sur un même simulateur ne sont pas indépendantes.
-          - { runtime: iOS-26-2, signed: "NO", run: 1 }
-          - { runtime: iOS-26-2, signed: "NO", run: 2 }
           - { runtime: iOS-26-2, signed: "YES", run: 1 }
           - { runtime: iOS-26-2, signed: "YES", run: 2 }
-          - { runtime: iOS-26-2, signed: "YES", run: 3 }
+          - { runtime: iOS-26-5, signed: "YES", run: 1 }
     steps:
       - uses: actions/checkout@v4
       - id: core
@@ -56,6 +54,7 @@ jobs:
           xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
             -destination "id=$SIMULATOR" -parallel-testing-enabled NO -test-iterations 3 \
             -only-testing:TempoMoiUITests/TempoMoiUITests/testAlarmRingsAndIsPostponed \
+            -only-testing:TempoMoiUITests/TempoMoiUITests/testAlarmIsSilencedAfterTheAppIsClosed \
             -derivedDataPath build/derived CODE_SIGNING_ALLOWED=${{ matrix.signed }} \
             | grep -E 'error:|Test Case|\*\*'
       - name: Journal du simulateur
