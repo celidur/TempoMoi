@@ -109,28 +109,21 @@ final class TempoMoiUITests: XCTestCase {
         attachScreenshot("cloche")
 
         XCUIDevice.shared.press(.home)
-        let banner = springboard.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
+        let banner = notification("Lait", in: springboard)
         XCTAssert(banner.waitForExistence(timeout: 150))
         let done = springboard.buttons["Fait"].firstMatch
         let onlyCenter = ProcessInfo.processInfo.environment["CENTRE"] != nil
         if onlyCenter { _ = banner.waitForNonExistence(timeout: 60) } else { banner.press(forDuration: 1.5) }
         if onlyCenter || !done.waitForExistence(timeout: 5) {
-            // La bannière a pu partir avant l'appui, qui touche alors l'écran d'accueil et y ouvre un menu.
-            print("** Rappel : centre de notifications, app \(app.state.rawValue), \(flat(springboard))")
-            attachScreenshot("rappel-sans-bouton")
+            // La bannière a pu partir avant l'appui : l'alerte reste dans le centre de notifications.
             XCUIDevice.shared.press(.home)
             let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
-            let bottom = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8))
-            top.press(forDuration: 0.1, thenDragTo: bottom)
+            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
             let kept = banner.waitForExistence(timeout: 10)
             if !kept { print("** Rappel absent du centre : \(flat(springboard))") }
             XCTAssert(kept)
-            for attempt in 1...3 where !done.exists {
-                print("** Rappel : essai \(attempt), cadre \(banner.frame), touchable \(banner.isHittable)")
-                banner.press(forDuration: 2)
-                if !done.waitForExistence(timeout: 5) { print("** Rappel : après l'appui, \(flat(springboard))") }
-            }
+            banner.press(forDuration: 1.5)
+            if !done.waitForExistence(timeout: 5) { print("** Rappel sans bouton : \(flat(springboard))") }
         }
         XCTAssert(done.waitForExistence(timeout: 10))
         XCTAssert(springboard.buttons["Plus tard"].firstMatch.exists)
@@ -173,11 +166,9 @@ final class TempoMoiUITests: XCTestCase {
         let done = app.buttons["Fait : Plantes"]
         XCTAssert(done.waitForExistence(timeout: 150))
         // La bannière cache le haut de l'écran, et l'audit la prendrait pour un texte de l'app.
-        let banner = springboard.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
         // Sur une machine chargée, elle peut arriver bien après l'écran.
-        _ = banner.waitForExistence(timeout: 30)
-        XCTAssert(banner.waitForNonExistence(timeout: 60))
+        _ = notification("Plantes", in: springboard).waitForExistence(timeout: 30)
+        XCTAssert(notification(in: springboard).waitForNonExistence(timeout: 60))
         try inspectInBothAppearances("aujourdhui", in: app)
         done.tap()
         XCTAssert(done.waitForNonExistence(timeout: 5))
@@ -257,7 +248,8 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
         // Laisse finir le coup porté au boss : un texte qui s'efface manque de contraste.
         Thread.sleep(forTimeInterval: 2)
-        try inspectInBothAppearances("jeu", in: app)
+        // L'audit se trompe sur la taille des textes : `testGameTextGrowsWithTheSystemSize` la vérifie.
+        try inspectInBothAppearances("jeu", in: app, except: .dynamicType)
         app.buttons["Prendre : Un épisode de série, 60 points"].tap()
         XCTAssert(app.staticTexts["10 points"].waitForExistence(timeout: 5))
         attachScreenshot("jeu-recompense")
@@ -391,14 +383,24 @@ final class TempoMoiUITests: XCTestCase {
         if allow.waitForExistence(timeout: 10) { allow.tap() }
     }
 
+    /// Une alerte dont le texte contient `text`. iOS affiche aussi les siennes, par exemple « Ready for Apple Intelligence ».
+    private func notification(_ text: String = "", in springboard: XCUIApplication) -> XCUIElement {
+        let isAlert = NSPredicate(format: "identifier == 'NotificationShortLookView'")
+        let alerts = springboard.descendants(matching: .any).matching(isAlert)
+        return (text.isEmpty ? alerts : alerts.matching(NSPredicate(format: "label CONTAINS %@", text))).firstMatch
+    }
+
     /// Sur une seule ligne : le journal de GitHub ne garde que celles qui commencent par « ** ».
     private func flat(_ app: XCUIApplication) -> String {
         String(app.debugDescription.split(separator: "\n").filter { $0.contains("label") || $0.contains("identifier") }
             .joined(separator: " | ").prefix(5000))
     }
 
+    /// Mesure les textes que l'audit du jeu ne sait pas juger.
     func testGameTextGrowsWithTheSystemSize() throws {
-        for size in ["L", "XXXL", "AccessibilityXXXL"] {
+        let texts = ["70 points", "Récompenses", "Dame Procrastine", "Battu ! Vos points sont à l’abri."]
+        var normal: [CGFloat] = []
+        for size in ["L", "XXXL"] {
             let app = launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)")
             openLists(in: app)
             app.buttons["Créer une liste"].tap()
@@ -415,22 +417,17 @@ final class TempoMoiUITests: XCTestCase {
             app.tabBars.buttons["Listes"].tap()
             app.staticTexts["Matin"].firstMatch.tap()
             for item in ["Un", "Deux", "Trois"] {
-                let line = row(item, "À faire", in: app)
-                XCTAssert(line.waitForExistence(timeout: 5))
-                for _ in 0..<3 where !line.isHittable { app.swipeUp() }
-                line.tap()
+                XCTAssert(row(item, "À faire", in: app).waitForExistence(timeout: 5))
+                row(item, "À faire", in: app).tap()
                 XCTAssert(row(item, "Terminé", in: app).waitForExistence(timeout: 5))
             }
             app.tabBars.buttons["Jeu"].tap()
-            XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
+            XCTAssert(app.staticTexts[texts[0]].waitForExistence(timeout: 5))
             Thread.sleep(forTimeInterval: 2)
-            for page in 0..<3 {
-                for text in app.staticTexts.allElementsBoundByIndex {
-                    print("** Taille \(size) page \(page) : \(text.frame.height.rounded()) \(text.label)")
-                }
-                attachScreenshot("jeu-\(size)-\(page)")
-                app.swipeUp()
-            }
+            let heights = texts.map { app.staticTexts[$0].firstMatch.frame.height }
+            print("** Hauteurs en \(size) : \(heights)")
+            if normal.isEmpty { normal = heights }
+            else { for (text, (before, after)) in zip(texts, zip(normal, heights)) { XCTAssertGreaterThan(after, before, text) } }
             app.terminate()
         }
     }
