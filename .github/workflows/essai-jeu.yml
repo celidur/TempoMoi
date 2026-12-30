@@ -1,0 +1,75 @@
+name: Essai jeu
+on:
+  push:
+    branches: [claude/project-thread-jfol1l]
+    paths: ['.github/workflows/essai-jeu.yml']
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: core
+        uses: actions/cache/restore@v4
+        with: &core-cache
+          path: |
+            ios/Generated
+            ios/TempoMoiCore.xcframework
+          key: ios-core-${{ hashFiles('Cargo.*', 'core/**', 'ffi/**', 'scripts/ios.sh', 'scripts/bindings.sh') }}
+      - if: steps.core.outputs.cache-hit != 'true'
+        run: scripts/ios.sh
+      # Enregistré tout de suite, pour ne pas recompiler le cœur après un test raté.
+      - if: steps.core.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: *core-cache
+      - name: Démarrer un simulateur
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E 'iPhone|--'
+          udid=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+      - name: Installer xcodegen
+        env:
+          VERSION: 2.49.1
+          SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$VERSION/xcodegen.zip"
+          echo "$SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - run: xcodegen
+        working-directory: ios
+      - name: Compiler et tester sur simulateur
+        working-directory: ios
+        run: |
+          set -o pipefail
+          # Signée localement : sinon, iOS 26 ne retrouve pas l'action « Plus tard » d'une alarme (ActionNotFound).
+          xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
+            -only-testing:TempoMoiUITests/TempoMoiUITests/testGameIsOptionalAndRewardsTasks \
+            -destination "id=$SIMULATOR" -parallel-testing-enabled NO \
+            -derivedDataPath build/derived -resultBundlePath build/result.xcresult \
+            | grep -E '(error|warning):|^(✔|✘|◇)|Test (Case|Suite|run)|Executed|\*\*|failed'
+      - name: Extraire les captures d'écran
+        if: always()
+        working-directory: ios
+        run: |
+          [ -d build/result.xcresult ] || exit 0
+          xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/attachments
+          mkdir -p build/captures
+          jq -r '.[].attachments[] | select(.exportedFileName | endswith(".png"))
+            | [.exportedFileName, (.suggestedHumanReadableName | sub("_[0-9]+_[0-9A-F-]{36}"; ""))] | @tsv' \
+            build/attachments/manifest.json |
+            while IFS=$'\t' read -r file name; do cp "build/attachments/$file" "build/captures/$name"; done
+          ls build/captures
+      - name: Montrer les captures dans le journal
+        if: always()
+        working-directory: ios
+        run: |
+          jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' build/attachments/manifest.json
+          mkdir -p petites
+          for f in build/captures/jeu*.png; do sips -s format jpeg -s formatOptions 45 -Z 900 "$f" --out "petites/$(basename "$f" .png).jpg" > /dev/null; done
+          ls -lt build/attachments | head -5
+          for f in petites/*.jpg; do echo "IMG $(basename "$f")"; base64 -b 4000 -i "$f"; echo "FIN"; done
