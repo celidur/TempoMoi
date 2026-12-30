@@ -64,12 +64,12 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(row("Vitamines", "À faire", in: app).isHittable)
         attachScreenshot("grand-texte")
         try audit(app)
-        XCUIDevice.shared.appearance = .dark
+        setAppearance(.dark)
         app.buttons["Options"].tap()
         app.buttons["Modifier la liste"].tap()
         XCTAssert(app.textFields["Nom"].waitForExistence(timeout: 5))
         attachScreenshot("edition-sombre-grand-texte")
-        XCUIDevice.shared.appearance = .light
+        setAppearance(.light)
         app.buttons["Annuler"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.tabBars.buttons["Aujourd’hui"].tap()
@@ -419,7 +419,7 @@ final class TempoMoiUITests: XCTestCase {
 
     /// Mesure les textes que l'audit du jeu ne sait pas juger.
     func testGameTextGrowsWithTheSystemSize() throws {
-        let texts = ["70 points", "Dame Procrastine", "Battu ! Vos points sont à l’abri.", "Récompenses"]
+        let texts = ["70 points", "Dame Procrastine", "Battu\u{A0}! Vos points sont à l’abri.", "Récompenses"]
         var normal: [CGFloat] = []
         for size in ["L", "XXXL"] {
             let app = launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)")
@@ -469,7 +469,7 @@ final class TempoMoiUITests: XCTestCase {
 
     private func launch(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = .light
+        requestAppearance(.light)
         let app = XCUIApplication()
         app.launchArguments = ["--temporary-database"] + arguments
         app.launch()
@@ -539,12 +539,20 @@ final class TempoMoiUITests: XCTestCase {
 
     /// Attend que l'écran ait vraiment changé : sinon, l'audit sombre jugerait encore l'écran clair.
     private func setAppearance(_ appearance: XCUIDevice.Appearance) {
-        XCUIDevice.shared.appearance = appearance
+        requestAppearance(appearance)
         let limit = Date.now.addingTimeInterval(15)
         while isScreenDark() != (appearance == .dark), Date.now < limit { Thread.sleep(forTimeInterval: 0.5) }
         XCTAssertEqual(isScreenDark(), appearance == .dark)
         // Laisse finir le fondu entre les deux.
         Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Lancé par `xcodebuild`, iOS 26 ignore `XCUIDevice.appearance` (developer.apple.com/forums/thread/812656).
+    /// Sur GitHub, `ios.yml` lit donc ce fichier du Mac et change le simulateur lui-même.
+    private func requestAppearance(_ appearance: XCUIDevice.Appearance) {
+        XCUIDevice.shared.appearance = appearance
+        try? (appearance == .dark ? "dark" : "light").write(
+            toFile: "/tmp/tempomoi-apparence", atomically: false, encoding: .utf8)
     }
 
     /// Réduit l'écran à quelques pixels gris, et fait leur moyenne.

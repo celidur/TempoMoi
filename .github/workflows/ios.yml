@@ -58,6 +58,14 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
+          # Les tests y écrivent « dark » ou « light » : iOS 26 ignore leur propre demande sous `xcodebuild`.
+          while sleep 0.5; do
+            wanted=$(cat /tmp/tempomoi-apparence 2>/dev/null || true)
+            if [ -n "$wanted" ] && [ "$wanted" != "${current:-}" ]; then
+              xcrun simctl ui "$SIMULATOR" appearance "$wanted" && current=$wanted
+            fi
+          done &
+          trap "kill $!" EXIT
           # Signée localement : sinon, iOS 26 ne retrouve pas l'action « Plus tard » d'une alarme (ActionNotFound).
           xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
             -destination "id=$SIMULATOR" -parallel-testing-enabled NO \
