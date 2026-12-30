@@ -109,6 +109,37 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(row("Lait", "Terminé", in: app).waitForExistence(timeout: 10))
     }
 
+    /// Mesure temporaire : quel geste rate, et la charge de la machine y est-elle pour quelque chose ?
+    func testDiagDrag() throws {
+        let app = launch()
+        XCTAssert(app.buttons["Créer une liste"].waitForExistence(timeout: 15))
+        app.buttons["Créer une liste"].tap()
+        createList("Courses", in: app)
+        addItems(["A", "B", "C"], in: app)
+        Thread.sleep(forTimeInterval: 1)
+        for (load, threads) in [("calme", 0), ("charge", ProcessInfo.processInfo.activeProcessorCount * 4)] {
+            let stop = Flag()
+            for _ in 0..<threads { Thread.detachNewThread { while !stop.isSet {} } }
+            for (name, press, velocity, hold) in [
+                ("actuel", 1.0, XCUIGestureVelocity.slow, 0.5),
+                ("maintien", 1.0, XCUIGestureVelocity.slow, 2.0),
+                ("lent", 1.0, XCUIGestureVelocity(50), 2.0),
+            ] {
+                var moved = 0
+                for _ in 0..<6 {
+                    let before = openItems(in: app)
+                    let target = row(before[0], "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+                    row(before[2], "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                        .press(forDuration: press, thenDragTo: target, withVelocity: velocity, thenHoldForDuration: hold)
+                    Thread.sleep(forTimeInterval: 1)
+                    if openItems(in: app) == [before[2], before[0], before[1]] { moved += 1 }
+                }
+                print("** DIAG \(load) \(name) : \(moved)/6")
+            }
+            stop.set()
+        }
+    }
+
     private func launch(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
@@ -175,11 +206,21 @@ final class TempoMoiUITests: XCTestCase {
 
     private func audit(_ app: XCUIApplication) throws {
         try app.performAccessibilityAudit { issue in
+            print("** DIAG audit \(issue.compactDescription) : \(issue.element?.debugDescription.prefix(400).replacingOccurrences(of: "\n", with: " / ") ?? "?")")
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
-            issue.compactDescription == "Contrast nearly passed"
+            return issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
                 || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
+                || issue.auditType == .dynamicType && self.isInDatePicker(issue.element, of: app)
         }
+    }
+
+    /// Le sélecteur de date compact d'Apple limite lui-même la taille de son texte.
+    private func isInDatePicker(_ element: XCUIElement?, of app: XCUIApplication) -> Bool {
+        guard let element else { return false }
+        let (type, frame) = (element.elementType, element.frame)
+        return type == .datePicker || app.datePickers.descendants(matching: type)
+            .allElementsBoundByIndex.contains { $0.frame == frame }
     }
 
     /// Le clavier d'Apple a sa propre fenêtre, et certains de ses éléments n'ont pas de description.
@@ -198,4 +239,11 @@ final class TempoMoiUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+}
+
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
 }
