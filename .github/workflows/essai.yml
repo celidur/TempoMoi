@@ -1,0 +1,58 @@
+# Provisoire : comprendre les échecs intermittents des tests d'interface.
+name: Essai
+on:
+  push:
+    branches: [claude/project-thread-lqhcfl]
+    paths: [.github/workflows/essai.yml]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, times: 5, centre: "", run: 1 }
+          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, times: 5, centre: "", run: 2 }
+          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, times: 4, centre: "1", run: 1 }
+          - { runtime: iOS-26-2, test: testGameTextGrowsWithTheSystemSize, times: 1, centre: "", run: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - id: core
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ios/Generated
+            ios/TempoMoiCore.xcframework
+          key: ios-core-${{ hashFiles('Cargo.*', 'core/**', 'ffi/**', 'scripts/ios.sh', 'scripts/bindings.sh') }}
+      - if: steps.core.outputs.cache-hit != 'true'
+        run: scripts/ios.sh
+      - name: Démarrer un simulateur
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r --arg r '${{ matrix.runtime }}' \
+            '[.devices | to_entries[] | select(.key | endswith($r)) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+      - name: Installer xcodegen
+        env:
+          VERSION: 2.49.1
+          SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$VERSION/xcodegen.zip"
+          echo "$SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - run: xcodegen
+        working-directory: ios
+      - name: Répéter le test
+        working-directory: ios
+        run: |
+          set -o pipefail
+          if [ -n "${{ matrix.centre }}" ]; then export TEST_RUNNER_CENTRE=1; fi
+          xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
+            -destination "id=$SIMULATOR" -parallel-testing-enabled NO -test-iterations ${{ matrix.times }} \
+            -only-testing:TempoMoiUITests/TempoMoiUITests/${{ matrix.test }} \
+            -derivedDataPath build/derived | grep -E 'error:|Test Case|\*\*'
