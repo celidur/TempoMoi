@@ -1,0 +1,5 @@
+<resources>
+    <!-- Même valeur que `background` dans Theme.kt : évite un éclair au lancement. -->
+    <color name="window_background">#F6F7F9</color>
+    <color name="launcher_background">#2F6FDE</color>
+</resources>
