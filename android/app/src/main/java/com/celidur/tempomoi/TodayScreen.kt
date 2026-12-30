@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +50,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import uniffi.tempomoi_ffi.Alert
 import uniffi.tempomoi_ffi.ListSummary
+import uniffi.tempomoi_ffi.Theme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -209,6 +211,13 @@ private fun UpcomingRow(alert: Alert, modifier: Modifier, onClick: () -> Unit) =
     }
 }
 
+private val Theme.label
+    get() = when (this) {
+        Theme.SYSTEM -> R.string.theme_system
+        Theme.LIGHT -> R.string.theme_light
+        Theme.DARK -> R.string.theme_dark
+    }
+
 @Composable
 private fun SettingsSheet(state: UiState, model: AppViewModel, onDismiss: () -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -224,7 +233,13 @@ private fun SettingsSheet(state: UiState, model: AppViewModel, onDismiss: () -> 
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        Choices(R.string.theme, 8) {
+            Theme.entries.forEach {
+                FilterChip(it == state.theme, { model.setTheme(it) }, { Text(stringResource(it.label)) })
+            }
+        }
         state.game?.settings?.let { GameSettingsForm(it, model::setGameSettings) }
+        BackupSection(state.backingUp, model)
     }
     if (picking) TimeDialog(time, { picking = false }) { model.setDayStart(it.hour * 60 + it.minute) }
 }

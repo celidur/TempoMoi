@@ -1,0 +1,4 @@
+<resources>
+    <!-- Avant Android 12, l'écran d'attente suit le téléphone, pas le thème choisi dans l'app : on s'en passe. -->
+    <bool name="skip_preview">true</bool>
+</resources>

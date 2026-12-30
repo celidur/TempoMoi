@@ -51,7 +51,8 @@ fun accent(name: String): Color =
 fun iconFor(name: String): Int = (listIcons[name] ?: listIcons.getValue("list")).drawable
 
 private val light = lightColorScheme(
-    primary = Color(0xFF2F6FDE),
+    // Un peu plus foncé que le bleu des listes : il sert aussi à de petits textes.
+    primary = Color(0xFF2A66D0),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFDCE7FB),
     onPrimaryContainer = Color(0xFF12387D),
@@ -99,7 +100,7 @@ private val dark = darkColorScheme(
     outlineVariant = Color(0xFF343A41),
     inverseSurface = Color(0xFFE8EAED),
     inverseOnSurface = Color(0xFF1A1D21),
-    inversePrimary = Color(0xFF2F6FDE),
+    inversePrimary = Color(0xFF1F5DC7),
 )
 
 @Composable

@@ -13,6 +13,47 @@
     <string name="settings">Réglages</string>
     <string name="day_start">Début de journée</string>
     <string name="day_start_text">Les routines se remettent à zéro à cette heure.</string>
+    <string name="theme">Thème</string>
+    <string name="theme_system">Système</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="backup">Sauvegarde</string>
+    <string name="export_data">Exporter mes données</string>
+    <string name="export_text">Le fichier n’est pas chiffré : garde-le dans un endroit sûr.</string>
+    <string name="exported">Tes données sont enregistrées dans le fichier.</string>
+    <string name="import_file">Importer un fichier</string>
+    <string name="import_nothing">Tout était déjà à jour.</string>
+    <string name="import_game">Ta partie a été reprise.</string>
+    <plurals name="count_lists">
+        <item quantity="one">%d liste</item>
+        <item quantity="many">%d listes</item>
+        <item quantity="other">%d listes</item>
+    </plurals>
+    <plurals name="count_items">
+        <item quantity="one">%d élément</item>
+        <item quantity="many">%d éléments</item>
+        <item quantity="other">%d éléments</item>
+    </plurals>
+    <plurals name="count_reminders">
+        <item quantity="one">%d rappel</item>
+        <item quantity="many">%d rappels</item>
+        <item quantity="other">%d rappels</item>
+    </plurals>
+    <plurals name="imported">
+        <item quantity="one">%1$s ajouté ou mis à jour.</item>
+        <item quantity="many">%1$s ajoutés ou mis à jour.</item>
+        <item quantity="other">%1$s ajoutés ou mis à jour.</item>
+    </plurals>
+    <plurals name="imported_lists">
+        <item quantity="one">%1$s ajoutée ou mise à jour.</item>
+        <item quantity="many">%1$s ajoutées ou mises à jour.</item>
+        <item quantity="other">%1$s ajoutées ou mises à jour.</item>
+    </plurals>
+    <string name="error_invalid_backup">Ce fichier n’est pas une sauvegarde TempoMoi.</string>
+    <string name="error_newer_backup">Mets d’abord l’app à jour : ce fichier vient d’une version plus récente.</string>
+    <string name="error_large_backup">Ce fichier dépasse 20 Mo : ce n’est pas une sauvegarde TempoMoi.</string>
+    <string name="error_file">Impossible de lire ou d’écrire ce fichier.</string>
+    <string name="error_no_picker">Ce téléphone n’a pas d’app pour choisir un fichier.</string>
     <string name="use_template">Utiliser ce modèle</string>
     <string name="create_copy">Créer la liste</string>
     <plurals name="template_items">

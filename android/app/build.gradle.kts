@@ -41,6 +41,7 @@ android {
                 it.systemProperty("jna.library.path", rootDir.resolve("../target/debug").canonicalPath)
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.maxHeapSize = "2g"
+                it.maxParallelForks = 2
                 // Le message d'un échec doit se lire dans le journal de GitHub.
                 it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             }

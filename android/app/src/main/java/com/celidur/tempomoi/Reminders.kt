@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import uniffi.tempomoi_ffi.Alert
 import uniffi.tempomoi_ffi.Game
+import uniffi.tempomoi_ffi.ImportSummary
 import uniffi.tempomoi_ffi.ListSummary
 import uniffi.tempomoi_ffi.Store
 import uniffi.tempomoi_ffi.StoreException
@@ -42,7 +43,7 @@ class Reminders(private val app: Application, private val ringer: Ringer) {
     var clock: () -> Long = System::currentTimeMillis
 
     /** Instant jusqu'auquel les alertes ont été montrées. Hors sauvegarde : il ne vaut que pour ce téléphone. */
-    private val shownThrough = File(app.noBackupFilesDir, "alerts_shown_through")
+    private val shownThrough by lazy { File(app.noBackupFilesDir, "alerts_shown_through") }
 
     /** Alarmes déjà posées par ce processus, pour ne pas les reposer à chaque case cochée. */
     private var scheduled: Pair<List<Slot>, Boolean>? = null
@@ -118,6 +119,18 @@ class Reminders(private val app: Application, private val ringer: Ringer) {
             Log.e(TAG, "Remise à zéro impossible", e)
         }
     }
+
+    /** Ajoute un fichier exporté. Ses alertes déjà passées ne sonnent pas : elles attendent dans « En retard ». */
+    fun import(store: Store, text: String): ImportSummary {
+        // Les alertes de ce téléphone doivent encore être montrées avant.
+        catchUp(store)
+        val summary = store.importBackup(text)
+        shownThrough.writeText(clock().toString())
+        refresh(store)
+        return summary
+    }
+
+    fun hasAlarm(store: Store): Boolean = store.upcomingAlerts(zone, clock(), CATCH_UP_LIMIT).any(Alert::alarm)
 
     /** Prochaine échéance de chaque liste et de chaque élément, rangée par identifiant. */
     fun nextDue(store: Store, lists: List<ListSummary>): Map<String, Due> {

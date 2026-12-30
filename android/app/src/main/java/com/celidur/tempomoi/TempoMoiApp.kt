@@ -11,6 +11,8 @@ import uniffi.tempomoi_ffi.Store
 
 class TempoMoiApp : Application() {
     val storage by lazy { Storage(this) }
+    val appearance by lazy { Appearance(this) }
+    val backups by lazy { BackupFiles(this) }
     val ringer by lazy { Ringer(this) }
     val reminders by lazy { Reminders(this, ringer) }
 

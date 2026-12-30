@@ -244,7 +244,7 @@ private fun Weekdays(selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
             Box(
                 Modifier
                     .weight(1f, fill = false)
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(if (on) colors.primary else colors.surfaceContainerHigh)
                     .toggleable(on, role = Role.Checkbox) {
