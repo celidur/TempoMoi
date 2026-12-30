@@ -15,7 +15,10 @@ final class TempoMoiUITests: XCTestCase {
         addItems(["Lait", "Pain", "Tomates"], in: app)
         attachScreenshot("ajout")
 
-        drag("Tomates", above: "Lait", in: app)
+        // Un simulateur chargé perd parfois le glisser : la liste ne bouge alors pas du tout.
+        for _ in 0..<3 where openItems(in: app) == ["Lait", "Pain", "Tomates"] {
+            drag("Tomates", above: "Lait", in: app)
+        }
         XCTAssertEqual(openItems(in: app), ["Tomates", "Lait", "Pain"])
         app.buttons["Options"].tap()
         app.buttons["Réordonner"].tap()
@@ -88,51 +91,55 @@ final class TempoMoiUITests: XCTestCase {
         openLists(in: app)
         app.buttons["Créer une liste"].tap()
         createList("Courses", in: app)
-        addItems(["Lait"], in: app)
-
-        app.buttons["Modifier : Lait"].tap()
-        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
-        XCTAssert(link.waitForExistence(timeout: 5))
-        attachScreenshot("edition-element")
-        link.tap()
-        let page = app.navigationBars["Rappel"]
-        XCTAssert(page.waitForExistence(timeout: 5))
-        try inspectInBothAppearances("rappel", in: app)
-        page.buttons["Enregistrer"].tap()
-
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        allowIfAsked(springboard)
-        XCTAssert(page.waitForNonExistence(timeout: 5))
-        app.buttons["Enregistrer"].tap()
-        let bell = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Lait, Rappel'"))
-        XCTAssert(bell.firstMatch.waitForExistence(timeout: 5))
-        attachScreenshot("cloche")
-
-        XCUIDevice.shared.press(.home)
-        let banner = notification("Lait", in: springboard)
-        XCTAssert(banner.waitForExistence(timeout: 150))
         let done = springboard.buttons["Fait"].firstMatch
-        let onlyCenter = ProcessInfo.processInfo.environment["CENTRE"] != nil
-        if onlyCenter { _ = banner.waitForNonExistence(timeout: 60) } else { banner.press(forDuration: 1.5) }
-        if onlyCenter || !done.waitForExistence(timeout: 5) {
-            // La bannière a pu partir avant l'appui : l'alerte reste dans le centre de notifications.
+        // La bannière reste cinq secondes, et un simulateur chargé peut manquer l'appui long. On recommence alors avec un
+        // autre rappel : chacun doit arriver, et l'appui dans le centre de notifications ne montre pas les actions.
+        var rung = ""
+        for item in ["Lait", "Pain", "Tomates"] where rung.isEmpty {
+            addItems([item], in: app)
+            try setReminder(on: item, in: app, inspecting: item == "Lait")
             XCUIDevice.shared.press(.home)
-            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
-            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
-            let kept = banner.waitForExistence(timeout: 10)
-            if !kept { print("** Rappel absent du centre : \(flat(springboard))") }
-            XCTAssert(kept)
-            banner.press(forDuration: 1.5)
-            if !done.waitForExistence(timeout: 5) { print("** Rappel sans bouton : \(flat(springboard))") }
+            XCTAssert(notification(item, in: springboard).waitForExistence(timeout: 150))
+            // Au même endroit sans rechercher la bannière, qui pourrait partir entre-temps.
+            if ProcessInfo.processInfo.environment["CENTRE"] == nil || item != "Lait" {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).press(forDuration: 1.5)
+            }
+            if done.waitForExistence(timeout: 5) {
+                rung = item
+            } else {
+                print("** Rappel : appui manqué sur \(item)")
+                XCUIDevice.shared.press(.home)
+                app.activate()
+            }
         }
-        XCTAssert(done.waitForExistence(timeout: 10))
+        XCTAssertFalse(rung.isEmpty)
         XCTAssert(springboard.buttons["Plus tard"].firstMatch.exists)
         attachScreenshot("notification")
         done.tap()
         XCTAssertNotEqual(app.state, .runningForeground)
 
         app.activate()
-        XCTAssert(row("Lait", "Terminé", in: app).waitForExistence(timeout: 10))
+        XCTAssert(row(rung, "Terminé", in: app).waitForExistence(timeout: 10))
+    }
+
+    private func setReminder(on item: String, in app: XCUIApplication, inspecting: Bool) throws {
+        app.buttons["Modifier : \(item)"].tap()
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
+        XCTAssert(link.waitForExistence(timeout: 5))
+        if inspecting { attachScreenshot("edition-element") }
+        link.tap()
+        let page = app.navigationBars["Rappel"]
+        XCTAssert(page.waitForExistence(timeout: 5))
+        if inspecting { try inspectInBothAppearances("rappel", in: app) }
+        page.buttons["Enregistrer"].tap()
+        if inspecting { allowIfAsked(XCUIApplication(bundleIdentifier: "com.apple.springboard")) }
+        XCTAssert(page.waitForNonExistence(timeout: 5))
+        app.buttons["Enregistrer"].tap()
+        let bell = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "\(item), Rappel"))
+        XCTAssert(bell.firstMatch.waitForExistence(timeout: 5))
+        if inspecting { attachScreenshot("cloche") }
     }
 
     /// Une routine et un rappel qui passe de « Plus tard aujourd'hui » à « En retard » sans quitter l'app.
@@ -410,12 +417,6 @@ final class TempoMoiUITests: XCTestCase {
         let isAlert = NSPredicate(format: "identifier == 'NotificationShortLookView'")
         let alerts = springboard.descendants(matching: .any).matching(isAlert)
         return (text.isEmpty ? alerts : alerts.matching(NSPredicate(format: "label CONTAINS %@", text))).firstMatch
-    }
-
-    /// Sur une seule ligne : le journal de GitHub ne garde que celles qui commencent par « ** ».
-    private func flat(_ app: XCUIApplication) -> String {
-        String(app.debugDescription.split(separator: "\n").filter { $0.contains("label") || $0.contains("identifier") }
-            .joined(separator: " | ").prefix(5000))
     }
 
     /// Mesure les textes que l'audit du jeu ne sait pas juger.

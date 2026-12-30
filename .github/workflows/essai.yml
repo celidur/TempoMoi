@@ -15,7 +15,8 @@ jobs:
       matrix:
         include:
           - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, repeat: "-test-iterations 3", centre: "1" }
-          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, repeat: "-test-iterations 5", centre: "" }
+          - { runtime: iOS-26-2, test: testReminderRingsAndDoneChecksTheItem, repeat: "-test-iterations 6", centre: "" }
+          - { runtime: iOS-26-2, test: testCreatesListThenAddsMovesAndChecksItems, repeat: "-test-iterations 5", centre: "" }
     steps:
       - uses: actions/checkout@v4
       - id: core
