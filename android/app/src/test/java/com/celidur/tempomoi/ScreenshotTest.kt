@@ -8,14 +8,19 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import java.io.File
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -23,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.tempomoi_ffi.ListKind
+import uniffi.tempomoi_ffi.Repeat
 
 /** Dessine les écrans dans app/build/screenshots, pour les relire à l'œil. */
 @OptIn(ExperimentalTestApi::class)
@@ -44,6 +50,8 @@ class ScreenshotTest {
     fun largeText() = screens("large")
 
     private fun screens(name: String) {
+        save("empty-today-$name", "Rien de prévu aujourd’hui")
+        ui.onNode(hasText("Listes") and isSelectable()).performClick()
         save("empty-$name", "Aucune liste")
         runBlocking {
             (ui.activity.application as TempoMoiApp).storage.run {
@@ -51,6 +59,9 @@ class ScreenshotTest {
                 addItem(shopping.id, "Tomates", "1 kg")
                 val bread = addItem(shopping.id, "Pain", null)
                 updateItem(bread.id, "Pain", null, "Complet, tranché si possible")
+                val tomorrow = LocalDate.now().plusDays(1)
+                setReminder(shopping.id, null, tomorrow.atTime(18, 0).toString(), Repeat.Never)
+                setReminder(shopping.id, bread.id, tomorrow.atTime(7, 30).toString(), Repeat.Weekdays(byteArrayOf(1, 3, 5)))
                 addItem(shopping.id, "Yaourts nature", "8")
                 addItem(shopping.id, "Liquide vaisselle", null)
                 listOf("Lait", "Café").forEach { setChecked(addItem(shopping.id, it, null).id, true) }
@@ -58,9 +69,22 @@ class ScreenshotTest {
                 addItem(suitcase.id, "Chargeur", null)
                 val morning = createList("Routine du matin", ListKind.ROUTINE, "orange", "sun")
                 setChecked(addItem(morning.id, "Boire un verre d’eau", null).id, true)
+                addItem(morning.id, "Étirements", null)
+                val evening = createList("Routine du soir", ListKind.ROUTINE, "purple", "book")
+                setChecked(addItem(evening.id, "Préparer le sac", null).id, true)
+                val home = createList("Maison", ListKind.SIMPLE, "red", "home")
+                val plants = addItem(home.id, "Arroser les plantes", null)
+                val past = LocalDateTime.now().plusHours(1)
+                setReminder(home.id, plants.id, past.toString(), Repeat.Never)
+                // Le début de journée est fixé pour que l'écran ne dépende pas de l'heure du test.
+                val soon = LocalDateTime.now().plusHours(3)
+                setDayStart(LocalDateTime.now().minusHours(1).let { it.hour * 60 + it.minute }.toUInt())
+                setReminder(home.id, addItem(home.id, "Sortir les poubelles", null).id, soon.toString(), Repeat.Never)
                 createList("Lectures", ListKind.SIMPLE, "purple", "book")
             }
         }
+        // Le cœur ne montre en retard que les rappels créés avant leur heure.
+        (ui.activity.application as TempoMoiApp).reminders.clock = { System.currentTimeMillis() + 2 * 3_600_000 }
         ui.runOnUiThread { ViewModelProvider(ui.activity)[AppViewModel::class.java].reload() }
         save("lists-$name", "Courses")
 
@@ -74,8 +98,30 @@ class ScreenshotTest {
 
         ui.onNodeWithText("Courses").performClick()
         save("detail-$name", "Tomates")
-        ui.onNodeWithText("Tomates").performClick()
+        ui.onNodeWithText("Tomates").performTouchInput { longClick() }
         save("edit-item-$name", "Quantité")
+        ui.onNodeWithText("Ajouter un rappel").performScrollTo().performClick()
+        ui.waitUntilAtLeastOneExists(hasText("Jours de la semaine"), 5_000)
+        ui.onNodeWithText("Jours de la semaine").performScrollTo().performClick()
+        save("reminder-$name", "Répéter")
+        ui.onNodeWithText("Heure").performScrollTo().performClick()
+        save("time-$name", "OK")
+        ui.onNodeWithText("Annuler").performClick()
+        ui.runOnUiThread {
+            val model = ViewModelProvider(ui.activity)[AppViewModel::class.java]
+            model.close()
+            model.show(Tab.TODAY)
+        }
+        ui.waitUntilDoesNotExist(hasText("Répéter"), 5_000)
+        save("today-$name", "Routines")
+        ui.onNodeWithContentDescription("Réglages").performClick()
+        save("settings-$name", "Début de journée")
+        ui.runOnUiThread {
+            val model = ViewModelProvider(ui.activity)[AppViewModel::class.java]
+            model.open(model.state.value.lists!!.single { it.name == "Valise week-end" }.id)
+        }
+        ui.waitUntilDoesNotExist(hasText("Début de journée"), 5_000)
+        save("template-$name", "Utiliser ce modèle")
     }
 
     private fun save(name: String, awaited: String) {

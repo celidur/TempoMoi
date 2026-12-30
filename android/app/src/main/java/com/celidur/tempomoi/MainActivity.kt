@@ -1,5 +1,6 @@
 package com.celidur.tempomoi
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
@@ -16,10 +17,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,7 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model: AppViewModel by viewModels { AppViewModel.Factory }
@@ -35,8 +46,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openFrom(intent)
         setContent { TempoMoiTheme { App(model) } }
         keepSplashUntilLoaded()
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.whileVisible() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
+    /** Ouvre la liste de la notification touchée, sauf au retour depuis les apps récentes. */
+    private fun openFrom(intent: Intent) {
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        intent.getStringExtra(LIST_ID)?.let(model::open)
     }
 
     private fun keepSplashUntilLoaded() {
@@ -49,6 +73,10 @@ class MainActivity : ComponentActivity() {
             }
         })
     }
+
+    companion object {
+        const val LIST_ID = "listId"
+    }
 }
 
 @Composable
@@ -59,39 +87,70 @@ fun App(model: AppViewModel) {
 
     state.message?.let { message ->
         val resources = LocalResources.current
+        val openSettings = rememberSettingsLauncher()
         LaunchedEffect(message) {
             val text = message.count?.let { resources.getQuantityString(message.text, it, it) }
                 ?: resources.getString(message.text)
-            val action = message.undo?.let { resources.getString(R.string.undo) }
+            val action = when {
+                message.undo != null -> resources.getString(R.string.undo)
+                message.settings != null -> resources.getString(R.string.open_settings)
+                else -> null
+            }
             val result = snackbar.showSnackbar(text, action, duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) model.undo(message) else model.dismiss(message)
+            if (result == SnackbarResult.ActionPerformed) {
+                message.settings?.let(openSettings)
+                model.undo(message)
+            } else {
+                model.dismiss(message)
+            }
         }
     }
 
-    BackHandler(enabled = state.openId != null, onBack = model::close)
+    AlertPermissions(state.permissionStep, model)
+
+    BackHandler(enabled = state.openId != null || state.tab != Tab.TODAY) {
+        if (state.openId != null) model.close() else model.show(Tab.TODAY)
+    }
 
     AnimatedContent(
-        targetState = state.openId,
+        targetState = Screen(state.openId, state.tab),
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         transitionSpec = {
-            val direction = if (targetState != null) 1 else -1
-            (slideInHorizontally { direction * it / 8 } + fadeIn()) togetherWith
+            val direction = if (targetState.openId != null) 1 else -1
+            if (targetState.openId == initialState.openId) fadeIn() togetherWith fadeOut()
+            else (slideInHorizontally { direction * it / 8 } + fadeIn()) togetherWith
                 (slideOutHorizontally { -direction * it / 8 } + fadeOut())
         },
         label = "screen",
-    ) { openId ->
-        screens.SaveableStateProvider(openId ?: "lists") {
+    ) { (openId, tab) ->
+        screens.SaveableStateProvider(openId ?: tab.name) {
             when {
                 state.loadFailed -> LoadError(model::reload)
                 state.lists == null -> Box(Modifier.fillMaxSize())
-                openId == null -> ListsScreen(state.lists.orEmpty(), model, snackbar)
+                openId == null && tab == Tab.TODAY -> TodayScreen(state, model, snackbar)
+                openId == null -> ListsScreen(state.lists.orEmpty(), state, model, snackbar)
                 else -> DetailScreen(
                     list = state.lists?.find { it.id == openId } ?: state.detail?.list?.takeIf { it.id == openId },
                     items = state.detail?.takeIf { it.list.id == openId }?.items,
+                    state = state,
                     model = model,
                     snackbar = snackbar,
                 )
             }
         }
+    }
+}
+
+private data class Screen(val openId: String?, val tab: Tab)
+
+@Composable
+fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) = NavigationBar {
+    Tab.entries.forEach {
+        NavigationBarItem(
+            it == selected,
+            { onSelect(it) },
+            { Icon(painterResource(it.icon), null) },
+            label = { Text(stringResource(it.label)) },
+        )
     }
 }

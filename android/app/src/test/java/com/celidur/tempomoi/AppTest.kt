@@ -5,11 +5,12 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,6 +42,10 @@ class AppTest {
 
     private fun see(text: String) = ui.waitUntilAtLeastOneExists(hasText(text), 5_000)
 
+    private fun showLists() {
+        ui.onNode(hasText("Listes") and isSelectable()).performClick()
+    }
+
     private fun gone(text: String) = ui.waitUntilDoesNotExist(hasText(text), 5_000)
 
     private fun openList(vararg items: String): String {
@@ -51,6 +56,7 @@ class AppTest {
         }
         ui.activityRule.scenario.recreate()
         reload()
+        showLists()
         see("Courses")
         ui.onNodeWithText("Courses").performClick()
         ui.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
@@ -67,6 +73,7 @@ class AppTest {
 
     @Test
     fun createsAListFromTheEmptyState() {
+        showLists()
         see("Aucune liste")
         ui.onNodeWithText("Créer une liste").performClick()
         ui.onNode(hasSetTextAction()).performTextInput("Valise")
@@ -96,7 +103,7 @@ class AppTest {
     @Test
     fun checksThenClearsThenRestores() {
         val id = openList("Lait", "Pain")
-        ui.onNode(isToggleable() and hasContentDescription("Lait")).performClick().assertIsOn()
+        ui.onNode(isToggleable() and hasText("Lait")).performClick().assertIsOn()
         see("1 sur 2")
         assertEquals(listOf("Pain" to false, "Lait" to true), items(id).map { it.text to it.checked })
 
@@ -124,7 +131,7 @@ class AppTest {
     @Test
     fun editsAnItem() {
         val id = openList("Lait")
-        ui.onNodeWithText("Lait").performClick()
+        ui.onNodeWithText("Lait").performTouchInput { longClick() }
         see("Modifier l’élément")
         ui.onNode(hasSetTextAction() and hasText("Lait")).performTextReplacement("Lait entier")
         ui.onNode(hasSetTextAction() and hasText("Quantité")).performTextInput("2 L")
@@ -148,6 +155,7 @@ class AppTest {
     fun reordersAndDeletesLists() {
         core { listOf("A", "B", "C").forEach { createList(it, ListKind.SIMPLE, "blue", "list") } }
         reload()
+        showLists()
         see("C")
         ui.onNodeWithText("A").performTouchInput {
             down(center)

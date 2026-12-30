@@ -7,18 +7,26 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import uniffi.tempomoi_ffi.Alert
 import uniffi.tempomoi_ffi.Item
 import uniffi.tempomoi_ffi.ListDetail
 import uniffi.tempomoi_ffi.ListKind
 import uniffi.tempomoi_ffi.ListSummary
+import uniffi.tempomoi_ffi.Repeat
 import uniffi.tempomoi_ffi.Store
 import uniffi.tempomoi_ffi.StoreException
+import uniffi.tempomoi_ffi.Today
 
 data class UiState(
     /** `null` tant que la première lecture n'est pas finie. */
@@ -27,19 +35,63 @@ data class UiState(
     val detail: ListDetail? = null,
     val message: Message? = null,
     val loadFailed: Boolean = false,
+    /** Prochaine échéance des rappels, par identifiant de liste ou d'élément. */
+    val due: Map<String, Due> = emptyMap(),
+    val access: AlertAccess = AlertAccess(notifications = true, exact = true),
+    val permissionStep: PermissionStep? = null,
+    val tab: Tab = Tab.TODAY,
+    val today: Today? = null,
+    /** Minutes après minuit. */
+    val dayStart: Int = 0,
+    /** Instant où la journée suivante commence. */
+    val nextDay: Long = Long.MAX_VALUE,
 )
 
-/** `text` est un pluriel quand `count` est donné. */
-class Message(val text: Int, val count: Int? = null, val undo: (Store.() -> Unit)? = null)
+enum class Tab(val label: Int, val icon: Int) {
+    TODAY(R.string.today_title, R.drawable.ic_today),
+    LISTS(R.string.lists, R.drawable.ic_list),
+}
 
-class AppViewModel(private val storage: Storage, private val saved: SavedStateHandle) : ViewModel() {
-    private val _state = MutableStateFlow(UiState(openId = saved[OPEN_ID]))
+/** `text` est un pluriel quand `count` est donné. */
+class Message(
+    val text: Int,
+    val count: Int? = null,
+    val settings: SettingsPage? = null,
+    val undo: (Store.() -> Unit)? = null,
+)
+
+class AppViewModel(
+    private val storage: Storage,
+    private val reminders: Reminders,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
+    private val _state = MutableStateFlow(UiState(openId = saved[OPEN_ID], tab = saved[TAB] ?: Tab.TODAY))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var pendingWrites = 0
 
     init {
-        reload()
+        viewModelScope.launch { reminders.changes.collect { read() } }
+    }
+
+    /**
+     * Relit tout à chaque retour dans l'app, car l'heure, le jour ou une autorisation ont pu changer,
+     * puis au début de chaque journée tant que l'app reste visible.
+     */
+    suspend fun whileVisible() {
+        while (true) {
+            read()
+            storage.run { reminders.refresh(this) }
+            // Par petites attentes : l'heure du téléphone ou celle du réglage peut changer entre-temps.
+            do {
+                delay((_state.value.nextDay - reminders.clock()).coerceIn(1_000, 60_000))
+            } while (reminders.clock() < _state.value.nextDay)
+        }
+    }
+
+    fun show(tab: Tab) {
+        saved[TAB] = tab
+        _state.update { it.copy(tab = tab) }
     }
 
     fun reload() {
@@ -60,6 +112,8 @@ class AppViewModel(private val storage: Storage, private val saved: SavedStateHa
 
     fun createList(name: String, kind: ListKind, color: String, icon: String) =
         write(onDone = { open(it.id) }) { createList(name, kind, color, icon) }
+
+    fun copyList(id: String, name: String) = write(onDone = { open(it.id) }) { copyList(id, name) }
 
     fun updateList(id: String, name: String, color: String, icon: String) =
         write { updateList(id, name, color, icon) }
@@ -113,6 +167,51 @@ class AppViewModel(private val storage: Storage, private val saved: SavedStateHa
             },
         ) { moveItem(id, toIndex.toUInt()) }
 
+    suspend fun reminderForm(target: ReminderTarget): ReminderForm =
+        attempt { storage.run { reminder(target.listId, target.itemId) } }
+            .onFailure { show(Message(it.messageId())) }
+            .getOrNull()?.let(ReminderForm::of) ?: ReminderForm.new()
+
+    fun setReminder(target: ReminderTarget, start: LocalDateTime, repeat: Repeat) =
+        write(onDone = { _state.update { it.copy(permissionStep = PermissionStep.NOTIFICATIONS) } }) {
+            val replaced = reminder(target.listId, target.itemId)
+            setReminder(target.listId, target.itemId, start.toString(), repeat)
+            replaced?.let { reminders.dismiss(it.id) }
+        }
+
+    fun removeReminder(id: String) =
+        write {
+            removeReminder(id)
+            reminders.dismiss(id)
+        }
+
+    fun complete(alert: Alert) =
+        write(optimistic = { it.withoutLate(alert) }) {
+            completeOccurrence(alert.reminderId, alert.occurrence)
+            reminders.dismiss(alert.reminderId, alert.occurrence)
+        }
+
+    fun snooze(alert: Alert) =
+        write(optimistic = { it.withoutLate(alert) }) {
+            snoozeOccurrence(alert.reminderId, alert.occurrence, reminders.snoozeEnd())
+            reminders.dismiss(alert.reminderId, alert.occurrence)
+        }
+
+    fun setDayStart(minutes: Int) =
+        write(optimistic = { it.copy(dayStart = minutes) }) { setDayStart(minutes.toUInt()) }
+
+    fun endPermissionStep() = _state.update { it.copy(permissionStep = null) }
+
+    fun onNotificationsAnswered() {
+        reload()
+        if (!reminders.notificationsAllowed) {
+            show(Message(R.string.reminder_saved_silent, settings = SettingsPage.NOTIFICATIONS))
+        } else if (!reminders.exactAllowed && !reminders.exactAsked) {
+            reminders.exactAsked = true
+            _state.update { it.copy(permissionStep = PermissionStep.EXACT_ALARMS) }
+        }
+    }
+
     fun undo(message: Message) {
         dismiss(message)
         message.undo?.let { write(block = it) }
@@ -132,7 +231,13 @@ class AppViewModel(private val storage: Storage, private val saved: SavedStateHa
         _state.update(optimistic)
         pendingWrites++
         viewModelScope.launch {
-            val result = attempt { storage.run(block) }
+            val result = attempt {
+                storage.run {
+                    // Avant aussi : un rappel créé à l'instant ne doit pas sonner pour une heure déjà passée.
+                    reminders.catchUp(this)
+                    block().also { reminders.refresh(this) }
+                }
+            }
             pendingWrites--
             result.onSuccess(onDone).onFailure {
                 show(Message(it.messageId()))
@@ -146,21 +251,33 @@ class AppViewModel(private val storage: Storage, private val saved: SavedStateHa
         val openId = _state.value.openId
         val result = attempt {
             storage.run {
+                reminders.catchUp(this)
                 val detail = try {
                     openId?.let(::list)
                 } catch (_: StoreException.NotFound) {
                     null
                 }
-                lists() to detail
+                val lists = lists()
+                val dayStart = dayStart().toInt()
+                Snapshot(lists, detail, reminders.nextDue(this, lists), reminders.today(this), dayStart)
             }
         }
         // Une lecture plus ancienne qu'une modification en cours annulerait son affichage.
         if (pendingWrites > 0) return
-        result.onSuccess { (lists, detail) ->
+        result.onSuccess { (lists, detail, due, today, dayStart) ->
             if (openId != null && detail == null && _state.value.openId == openId) close()
             _state.update {
                 val current = detail != null && it.openId == openId
-                it.copy(lists = lists, detail = if (current) detail else it.detail, loadFailed = false)
+                it.copy(
+                    lists = lists,
+                    detail = if (current) detail else it.detail,
+                    loadFailed = false,
+                    due = due,
+                    today = today,
+                    dayStart = dayStart,
+                    nextDay = nextDay(reminders.clock(), dayStart),
+                    access = AlertAccess(reminders.notificationsAllowed, reminders.exactAllowed),
+                )
             }
         }.onFailure {
             if (_state.value.lists == null) _state.update { it.copy(loadFailed = true) }
@@ -170,9 +287,13 @@ class AppViewModel(private val storage: Storage, private val saved: SavedStateHa
 
     companion object {
         private const val OPEN_ID = "openId"
+        private const val TAB = "tab"
 
         val Factory = viewModelFactory {
-            initializer { AppViewModel((this[APPLICATION_KEY] as TempoMoiApp).storage, createSavedStateHandle()) }
+            initializer {
+                val app = this[APPLICATION_KEY] as TempoMoiApp
+                AppViewModel(app.storage, app.reminders, createSavedStateHandle())
+            }
         }
     }
 }
@@ -185,6 +306,24 @@ private fun Throwable.messageId() = when (this) {
     is StoreException.EmptyText -> R.string.error_empty
     else -> R.string.error_storage
 }
+
+/** Une lecture complète de la base. */
+private data class Snapshot(
+    val lists: List<ListSummary>,
+    val detail: ListDetail?,
+    val due: Map<String, Due>,
+    val today: Today,
+    val dayStart: Int,
+)
+
+private fun nextDay(now: Long, dayStart: Int): Long {
+    val zone = ZoneId.systemDefault()
+    val local = Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime()
+    val start = local.toLocalDate().atTime(LocalTime.MIDNIGHT.plusMinutes(dayStart.toLong()))
+    return (if (start > local) start else start.plusDays(1)).atZone(zone).toInstant().toEpochMilli()
+}
+
+private fun UiState.withoutLate(alert: Alert) = copy(today = today?.let { it.copy(late = it.late - alert) })
 
 private fun UiState.withItems(change: (List<Item>) -> List<Item>) =
     copy(detail = detail?.let { it.copy(items = change(it.items)) })

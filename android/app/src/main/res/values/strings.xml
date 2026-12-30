@@ -2,6 +2,25 @@
     <string name="app_name" translatable="false">TempoMoi</string>
 
     <string name="lists">Listes</string>
+    <string name="today_title">Aujourd’hui</string>
+    <string name="late">En retard</string>
+    <string name="routines">Routines</string>
+    <string name="later_today">Plus tard aujourd’hui</string>
+    <string name="nothing_today_title">Rien de prévu aujourd’hui</string>
+    <string name="nothing_today_text">Vos rappels et vos routines du jour s’afficheront ici.</string>
+    <string name="see_lists">Voir mes listes</string>
+    <string name="routine_done">Terminée</string>
+    <string name="settings">Réglages</string>
+    <string name="day_start">Début de journée</string>
+    <string name="day_start_text">Les routines se remettent à zéro à cette heure.</string>
+    <string name="use_template">Utiliser ce modèle</string>
+    <string name="create_copy">Créer la liste</string>
+    <plurals name="template_items">
+        <item quantity="one">%d élément</item>
+        <item quantity="many">%d éléments</item>
+        <item quantity="other">%d éléments</item>
+    </plurals>
+    <string name="long_press_hint">Appui long pour modifier un élément ou ajouter un rappel.</string>
     <string name="new_list">Nouvelle liste</string>
     <string name="edit_list">Modifier la liste</string>
     <string name="no_lists_title">Aucune liste</string>
@@ -44,9 +63,43 @@
     <string name="done_items">Terminés</string>
     <string name="clear">Effacer</string>
 
+    <string name="reminder">Rappel</string>
+    <string name="reminders">Rappels</string>
+    <string name="add_reminder">Ajouter un rappel</string>
+    <string name="remove_reminder">Supprimer le rappel</string>
+    <string name="reminder_past">Cette heure est déjà passée.</string>
+    <string name="date">Date</string>
+    <string name="time">Heure</string>
+    <string name="repeat">Répéter</string>
+    <string name="repeat_never">Jamais</string>
+    <string name="repeat_daily">Chaque jour</string>
+    <string name="repeat_days">Tous les N jours</string>
+    <string name="repeat_weekdays">Jours de la semaine</string>
+    <string name="repeat_monthly">Chaque mois</string>
+    <string name="days_between">Nombre de jours entre deux rappels</string>
+    <string name="due">%1$s à %2$s</string>
+    <string name="today">Aujourd’hui</string>
+    <string name="yesterday">Hier</string>
+    <string name="tomorrow">Demain</string>
+    <string name="alert_text">C’est l’heure</string>
+    <string name="alert_done">Fait</string>
+    <string name="alert_later">Plus tard</string>
+    <string name="notifications_off">Les notifications sont bloquées : ce rappel ne s’affichera pas.</string>
+    <string name="reminder_saved_silent">Rappel enregistré, mais les notifications sont bloquées.</string>
+    <string name="exact_off">Sans l’autorisation d’heure exacte, ce rappel peut sonner en retard.</string>
+    <string name="exact_title">Sonner à l’heure pile ?</string>
+    <string name="exact_text">Autorisez « Alarmes et rappels » dans les réglages. Sinon, vos rappels peuvent sonner en retard.</string>
+    <string name="open_settings">Réglages</string>
+    <string name="allow">Autoriser</string>
+    <string name="no_thanks">Non merci</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Annuler</string>
+
     <string name="edit">Modifier</string>
     <string name="delete">Supprimer</string>
     <string name="save">Enregistrer</string>
+    <string name="check">Cocher</string>
+    <string name="uncheck">Décocher</string>
     <string name="undo">Annuler</string>
     <string name="retry">Réessayer</string>
     <string name="back">Retour</string>

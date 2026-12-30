@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,7 +71,7 @@ fun LoadError(onRetry: () -> Unit) =
     }
 
 @Composable
-fun ListMenu(description: String, onEdit: () -> Unit, onDelete: () -> Unit) {
+fun ListMenu(description: String, onEdit: () -> Unit, onReminder: () -> Unit, onDelete: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton({ expanded = true }) { 
@@ -78,10 +79,17 @@ fun ListMenu(description: String, onEdit: () -> Unit, onDelete: () -> Unit) {
         }
         DropdownMenu(expanded, { expanded = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.edit)) }, { expanded = false; onEdit() })
+            DropdownMenuItem({ Text(stringResource(R.string.reminder)) }, { expanded = false; onReminder() })
             DropdownMenuItem({ Text(stringResource(R.string.delete)) }, { expanded = false; onDelete() })
         }
     }
 }
+
+@Composable
+fun ConfirmButton(onClick: () -> Unit) = TextButton(onClick) { Text(stringResource(R.string.ok)) }
+
+@Composable
+fun CancelButton(onClick: () -> Unit) = TextButton(onClick) { Text(stringResource(R.string.cancel)) }
 
 /** Actions TalkBack qui remplacent le glisser-déposer. */
 @Composable

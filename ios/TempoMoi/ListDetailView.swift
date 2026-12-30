@@ -5,8 +5,11 @@ struct ListDetailView: View {
     let list: ListSummary
 
     @State private var newText = ""
+    @State private var copying = false
+    @State private var copyName = ""
     @State private var editMode = EditMode.inactive
     @FocusState private var addFieldFocused: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let color = ListColor(name: list.color).color
@@ -27,6 +30,7 @@ struct ListDetailView: View {
                 } else {
                     Menu("Options", systemImage: "ellipsis.circle") {
                         Button("Modifier la liste", systemImage: "pencil") { model.sheet = .list(list) }
+                        Button("Rappel", systemImage: "bell") { model.sheet = .reminder(list) }
                         Button("Réordonner", systemImage: "arrow.up.arrow.down") {
                             withAnimation { editMode = .active }
                         }
@@ -35,20 +39,47 @@ struct ListDetailView: View {
             }
         }
         .environment(\.editMode, $editMode)
+        .alert("Utiliser ce modèle", isPresented: $copying) {
+            TextField("Nom", text: $copyName)
+            Button("Créer la liste") { model.copyList(id: list.id, name: copyName) }
+            Button("Annuler", role: .cancel) {}
+        }
         .tint(color)
     }
 
     private func items(color: Color) -> some View {
-        let items = model.detail?.items ?? []
+        // L'autre onglet peut avoir une autre liste ouverte.
+        let detail = model.detail.flatMap { $0.list.id == list.id ? $0 : nil }
+        let items = detail?.items ?? []
         let open = items.filter { !$0.checked }
         let done = items.filter(\.checked)
         return List {
-            if !open.isEmpty {
+            if isTemplate, !items.isEmpty {
                 Section {
-                    rows(open, color: color).onMove { model.moveItem(from: $0, to: $1) }
+                    Button {
+                        copyName = list.name
+                        copying = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "doc.on.doc").accessibilityHidden(true)
+                            Text("Utiliser ce modèle").fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(color)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            if !done.isEmpty {
+            if !open.isEmpty || isTemplate && !done.isEmpty {
+                Section {
+                    rows(open, color: color).onMove { model.moveItem(from: $0, to: $1) }
+                    // Cochés avant que les modèles n'aient plus de cases.
+                    if isTemplate { rows(done, color: color) }
+                }
+            }
+            if !done.isEmpty, !isTemplate {
                 Section {
                     rows(done, color: color)
                 } header: {
@@ -66,7 +97,7 @@ struct ListDetailView: View {
         .listStyle(.insetGrouped)
         .scrollDismissesKeyboard(.interactively)
         .overlay {
-            if model.detail != nil, items.isEmpty {
+            if detail != nil, items.isEmpty {
                 ContentUnavailableView(
                     "Liste vide",
                     systemImage: ListIcon(name: list.icon).symbol,
@@ -78,21 +109,52 @@ struct ListDetailView: View {
 
     private func rows(_ items: [Item], color: Color) -> some DynamicViewContent {
         ForEach(items) { item in
-            ItemRow(item: item, color: color) { model.toggle(item) }
+            HStack(spacing: 4) {
+                ItemRow(item: item, isTemplate: isTemplate, color: color, reminder: reminder(of: item)) {
+                    if isTemplate { model.sheet = .item(item) } else { model.toggle(item) }
+                }
+                if !isTemplate {
+                    Button { model.sheet = .item(item) } label: {
+                        Image(systemName: "info.circle")
+                            .font(.title3)
+                            .foregroundStyle(color)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Modifier : \(item.text)")
+                    // Garde 44 points à toucher sans agrandir la ligne.
+                    .padding(.vertical, -11)
+                    .padding(.trailing, -12)
+                }
+            }
                 .rowActions(edit: { model.sheet = .item(item) }, delete: { model.deleteItem(item) })
         }
         .onDelete { $0.map { items[$0] }.forEach { model.deleteItem($0) } }
     }
 
+    private var isTemplate: Bool { list.kind == .template }
+
+    private func reminder(of item: Item) -> Date? {
+        model.nextAlerts[ReminderTarget(listID: item.listId, itemID: item.id)]
+    }
+
     private func addBar(scrollTo: @escaping (String) -> Void) -> some View {
         HStack(spacing: 8) {
-            TextField("Ajouter un élément", text: $newText)
+            // En très grand texte, l'invite complète serait coupée.
+            TextField(
+                "Ajouter un élément",
+                text: $newText,
+                prompt: textSize.isAccessibilitySize ? Text("Ajouter") : Text("Ajouter un élément")
+            )
+                .accessibilityLabel("Ajouter un élément")
                 .focused($addFieldFocused)
                 .submitLabel(.next)
                 .onSubmit { add(then: scrollTo) }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
                 .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.systemGray2)) }
             Button("Ajouter", systemImage: "plus.circle.fill") { add(then: scrollTo) }
                 .labelStyle(.iconOnly)
                 .font(.title)
@@ -121,22 +183,31 @@ struct ListDetailView: View {
 
 private struct ItemRow: View {
     let item: Item
+    let isTemplate: Bool
     let color: Color
-    let toggle: () -> Void
+    let reminder: Date?
+    let action: () -> Void
+
+    private var checked: Bool { item.checked && !isTemplate }
 
     var body: some View {
-        Button(action: toggle) {
+        Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: item.checked ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(item.checked ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
+                if isTemplate {
+                    Text(verbatim: "•").foregroundStyle(color)
+                } else {
+                    Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(checked ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.text)
-                        .strikethrough(item.checked)
-                        .foregroundStyle(item.checked ? .secondary : .primary)
+                        .strikethrough(checked)
+                        .foregroundStyle(checked ? .secondary : .primary)
                     if let note = item.note {
                         Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
+                    if let reminder { ReminderLabel(date: reminder) }
                 }
                 Spacer(minLength: 0)
                 if let quantity = item.quantity {
@@ -146,8 +217,13 @@ private struct ItemRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel([item.text, item.quantity, item.note].compactMap(\.self).joined(separator: ", "))
-        .accessibilityValue(item.checked ? Text("Terminé") : Text("À faire"))
-        .accessibilityAddTraits(.isToggle)
+        .accessibilityLabel(label)
+        .accessibilityValue(isTemplate ? Text(verbatim: "") : checked ? Text("Terminé") : Text("À faire"))
+        .accessibilityAddTraits(isTemplate ? [] : .isToggle)
+    }
+
+    private var label: String {
+        [item.text, item.quantity, item.note, reminder?.reminderLabel]
+            .compactMap(\.self).joined(separator: ", ")
     }
 }

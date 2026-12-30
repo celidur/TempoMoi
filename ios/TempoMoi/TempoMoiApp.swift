@@ -1,13 +1,18 @@
+import Combine
 import SwiftUI
 
 @main
 struct TempoMoiApp: App {
     @State private var model: AppModel
+    @State private var alertCenter: SystemAlertCenter
 
     init() {
-        let model = AppModel(database: Database(url: Self.databaseURL))
+        let alertCenter = SystemAlertCenter()
+        let model = AppModel(database: Database(url: Self.databaseURL), alertCenter: alertCenter)
+        alertCenter.start(model: model)
         model.load()
         _model = State(initialValue: model)
+        _alertCenter = State(initialValue: alertCenter)
     }
 
     var body: some Scene {
@@ -29,8 +34,45 @@ struct RootView: View {
     @Bindable var model: AppModel
     // Sans ça, un iPad en portrait démarre avec les listes cachées.
     @State private var columns = NavigationSplitViewVisibility.all
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Changement de jour, d'heure ou de fuseau.
+    private static let clockChanges = Publishers.MergeMany(
+        [UIApplication.significantTimeChangeNotification, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange]
+            .map { NotificationCenter.default.publisher(for: $0) }
+    ).receive(on: DispatchQueue.main)
 
     var body: some View {
+        TabView(selection: $model.tab) {
+            TodayView(model: model)
+                .tabItem { Label("Aujourd’hui", systemImage: "calendar") }
+                .tag(HomeTab.today)
+            lists
+                .tabItem { Label("Listes", systemImage: "checklist") }
+                .tag(HomeTab.lists)
+        }
+        // Relire reprogramme aussi les alertes.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.load() }
+        }
+        .onReceive(Self.clockChanges) { _ in model.load() }
+        .sheet(item: $model.sheet) { sheet in
+            Group {
+                switch sheet {
+                case .newList: ListEditor(model: model, list: nil)
+                case .list(let list): ListEditor(model: model, list: list)
+                case .item(let item): ItemEditor(model: model, item: item)
+                case .settings: SettingsEditor(model: model)
+                case .reminder(let list): ReminderSheet(model: model, list: list)
+                }
+            }
+            .errorAlert($model.errorMessage)
+        }
+        // Une feuille ouverte affiche elle-même l'erreur.
+        .errorAlert(model.sheet == nil ? $model.errorMessage : .constant(nil))
+    }
+
+    private var lists: some View {
         NavigationSplitView(columnVisibility: $columns) {
             ListsView(model: model)
         } detail: {
@@ -41,18 +83,6 @@ struct RootView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
-        .sheet(item: $model.sheet) { sheet in
-            Group {
-                switch sheet {
-                case .newList: ListEditor(model: model, list: nil)
-                case .list(let list): ListEditor(model: model, list: list)
-                case .item(let item): ItemEditor(model: model, item: item)
-                }
-            }
-            .errorAlert($model.errorMessage)
-        }
-        // Une feuille ouverte affiche elle-même l'erreur.
-        .errorAlert(model.sheet == nil ? $model.errorMessage : .constant(nil))
     }
 }
 

@@ -12,6 +12,8 @@ pub enum Error {
     NotFound,
     #[error("le texte est vide")]
     EmptyText,
+    #[error("date, heure ou répétition invalide")]
+    InvalidReminder,
     #[error("base de données : {0}")]
     Database(#[from] rusqlite::Error),
 }
@@ -19,7 +21,7 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 const LIST_COLUMNS: &str = "
@@ -163,12 +165,12 @@ impl Store {
 
     // Outils internes
 
-    fn summary(&self, id: &str) -> Result<ListSummary> {
+    pub(crate) fn summary(&self, id: &str) -> Result<ListSummary> {
         let sql = format!("{LIST_COLUMNS} AND l.id = ?1 GROUP BY l.id");
         self.conn.prepare_cached(&sql)?.query_row([id], read_list).optional()?.ok_or(Error::NotFound)
     }
 
-    fn item(&self, id: &str) -> Result<Item> {
+    pub(crate) fn item(&self, id: &str) -> Result<Item> {
         self.conn
             .prepare_cached(
                 "SELECT id, list_id, text, quantity, note, checked_at IS NOT NULL FROM items
@@ -242,15 +244,15 @@ fn read_item(row: &Row) -> rusqlite::Result<Item> {
     })
 }
 
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     Uuid::now_v7().to_string()
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     Timestamp::now().as_millisecond()
 }
 
-fn required(text: &str) -> Result<&str> {
+pub(crate) fn required(text: &str) -> Result<&str> {
     let text = text.trim();
     if text.is_empty() { Err(Error::EmptyText) } else { Ok(text) }
 }
@@ -259,6 +261,6 @@ fn optional(text: Option<&str>) -> Option<&str> {
     text.map(str::trim).filter(|t| !t.is_empty())
 }
 
-fn changed(rows: usize) -> Result<()> {
+pub(crate) fn changed(rows: usize) -> Result<()> {
     if rows == 0 { Err(Error::NotFound) } else { Ok(()) }
 }
