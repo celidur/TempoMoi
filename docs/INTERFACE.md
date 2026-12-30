@@ -35,6 +35,8 @@ Icônes : `list`, `cart`, `suitcase`, `sun`, `home`, `heart`, `book`, `star`.
 
 ## Écrans
 
+Les textes vouvoient partout.
+
 1. **Listes** : icône, nom, « 2 sur 5 », ajout, modification, suppression annulable, ordre modifiable. Un état vide invite à créer une première liste.
 2. **Détail** : champ d'ajout toujours visible, qui garde le clavier ouvert après chaque ajout. Cocher, modifier (texte, quantité, note), réordonner, glisser pour supprimer avec « Annuler ». Section « Terminés » avec « Effacer ».
 3. **Édition d'une liste** : nom, type (à la création seulement), couleur, icône.
@@ -128,11 +130,11 @@ Accessible depuis « Aujourd'hui » : heure du début de journée (`day_start`, 
 
 **Sauvegarde** : deux boutons.
 
-- « Exporter mes données » écrit `export_backup` dans `TempoMoi-2026-12-30.json` (date du jour), puis ouvre l'enregistrement ou le partage du système. Dessous : « Le fichier n'est pas chiffré : garde-le dans un endroit sûr. »
+- « Exporter mes données » écrit `export_backup` dans `TempoMoi-2026-12-30.json` (date du jour), puis ouvre l'enregistrement ou le partage du système. Dessous : « Le fichier n'est pas chiffré : gardez-le dans un endroit sûr. »
 - « Importer un fichier » ouvre le sélecteur de fichiers du système, puis appelle `import_backup`. L'app refuse un fichier de plus de 20 Mo avant de le lire.
 - L'import ajoute sans rien supprimer. Une liste absente ou supprimée revient comme dans le fichier. Dans une liste toujours présente, la version la plus récente de chaque élément gagne. Les réglages et la partie en cours du téléphone sont gardés s'ils existent.
-- Le résultat s'affiche avec `ImportSummary` : « 3 listes, 25 éléments et 2 rappels ajoutés ou mis à jour. », ou « Tout était déjà à jour. » Si `game`, ajouter « Ta partie a été reprise. »
-- Erreurs : `InvalidBackup` « Ce fichier n'est pas une sauvegarde TempoMoi. », `NewerBackup` « Mets d'abord l'app à jour : ce fichier vient d'une version plus récente. »
+- Le résultat s'affiche avec `ImportSummary` : « Ajouté ou mis à jour : 3 listes, 25 éléments et 2 rappels. », ou « Tout était déjà à jour. » Si `game`, ajouter « Votre partie a été reprise. »
+- Erreurs : `InvalidBackup` « Ce fichier n'est pas une sauvegarde TempoMoi. », `NewerBackup` « Mettez d'abord l'app à jour : ce fichier vient d'une version plus récente. »
 - Après un import : `reset_routines`, relecture, alertes reprogrammées, thème appliqué. Les alertes déjà passées au moment de l'import ne sonnent pas ; elles apparaissent dans « En retard ». S'il y a des rappels et que les notifications ne sont pas encore autorisées, l'app les demande.
 
 ## Mode jeu
