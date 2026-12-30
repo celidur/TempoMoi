@@ -17,6 +17,7 @@ enum Sheet: Identifiable {
     case list(ListSummary)
     case item(Item)
     case reminder(ListSummary)
+    case settings
 
     var id: String {
         switch self {
@@ -24,8 +25,13 @@ enum Sheet: Identifiable {
         case .list(let list): list.id
         case .item(let item): item.id
         case .reminder(let list): "reminder-\(list.id)"
+        case .settings: "settings"
         }
     }
+}
+
+enum HomeTab {
+    case today, lists
 }
 
 @MainActor @Observable
@@ -33,20 +39,30 @@ final class AppModel {
     private(set) var lists: [ListSummary]?
     private(set) var detail: ListDetail?
     private(set) var nextAlerts: [ReminderTarget: Date] = [:]
+    private(set) var today: Today?
+    /// En minutes après minuit.
+    private(set) var dayStart = 0
     private(set) var loadFailed = false
     var undo: Undo?
     var sheet: Sheet?
     var errorMessage: String?
 
-    var selection: String? {
-        didSet {
-            guard selection != oldValue else { return }
-            if undo?.listID != nil { undo = nil }
-            guard let selection else { return }
-            if detail?.list.id != selection { detail = nil }
-            load()
-        }
+    var tab = HomeTab.today {
+        didSet { if tab != oldValue { openListChanged() } }
     }
+
+    /// Liste ouverte dans l'onglet « Listes ».
+    var selection: String? {
+        didSet { if selection != oldValue { openListChanged() } }
+    }
+
+    /// Liste ouverte dans l'onglet « Aujourd'hui ».
+    var todayList: String? {
+        didSet { if todayList != oldValue { openListChanged() } }
+    }
+
+    /// Liste ouverte à l'écran, dont `detail` garde le contenu.
+    var openList: String? { tab == .today ? todayList : selection }
 
     var selectedList: ListSummary? {
         lists?.first { $0.id == selection }
@@ -55,6 +71,9 @@ final class AppModel {
     @ObservationIgnored private let database: Database
     @ObservationIgnored private let alertCenter: any AlertCenter
     @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var refresh: Task<Void, Never>?
+    /// Les tests avancent l'heure.
+    @ObservationIgnored var clock: @Sendable () -> Date = { .now }
     /// Dernière programmation des alertes, qui suit la précédente.
     @ObservationIgnored private(set) var scheduling: Task<Void, Never>?
 
@@ -68,7 +87,42 @@ final class AppModel {
         perform { _ in }
     }
 
+    /// Ouvre une liste depuis l'accueil ou une alerte.
+    func open(_ listID: String) {
+        tab = .today
+        todayList = listID
+    }
+
+    private func showList(_ listID: String) {
+        if tab == .today { todayList = listID } else { selection = listID }
+    }
+
+    private func openListChanged() {
+        if undo?.listID != nil { undo = nil }
+        guard let openList else { return }
+        if detail?.list.id != openList { detail = nil }
+        load()
+    }
+
+    @discardableResult
+    func setDayStart(minutes: Int) -> Task<Void?, Never> {
+        perform {
+            try $0.setDayStart(minutes: UInt32(minutes))
+        } then: {
+            self.sheet = nil
+        }
+    }
+
     // MARK: Listes
+
+    @discardableResult
+    func copyList(id: String, name: String) -> Task<ListSummary?, Never> {
+        perform {
+            try $0.copyList(id: id, name: name)
+        } then: {
+            self.showList($0.id)
+        }
+    }
 
     @discardableResult
     func createList(name: String, kind: ListKind, color: String, icon: String) -> Task<ListSummary?, Never> {
@@ -76,7 +130,7 @@ final class AppModel {
             try $0.createList(name: name, kind: kind, color: color, icon: icon)
         } then: {
             self.sheet = nil
-            self.selection = $0.id
+            self.showList($0.id)
         }
     }
 
@@ -93,6 +147,7 @@ final class AppModel {
     func deleteList(_ list: ListSummary) -> Task<Void?, Never> {
         lists?.removeAll { $0.id == list.id }
         if selection == list.id { selection = nil }
+        if todayList == list.id { todayList = nil }
         return perform {
             try $0.deleteList(id: list.id)
         } then: {
@@ -204,17 +259,30 @@ final class AppModel {
             await load().value
             guard lists?.contains(where: { $0.id == listID }) == true else { return }
             sheet = nil
-            selection = listID
+            open(listID)
         case .complete(let reminderID, let occurrence):
-            await perform(ignoringMissing { try $0.completeOccurrence(reminderId: reminderID, occurrence: occurrence) })
-                .value
+            await complete(reminderID: reminderID, occurrence: occurrence).value
         case .snooze(let reminderID, let occurrence):
-            let until = Date.now.addingTimeInterval(30 * 60).millis
-            await perform(ignoringMissing {
-                try $0.snoozeOccurrence(reminderId: reminderID, occurrence: occurrence, untilMillis: until)
-            }).value
+            await snooze(reminderID: reminderID, occurrence: occurrence).value
         }
         await scheduling?.value
+    }
+
+    @discardableResult
+    func complete(reminderID: String, occurrence: String) -> Task<Void?, Never> {
+        alertCenter.removeDelivered(reminderID + occurrence)
+        return perform(ignoringMissing {
+            try $0.completeOccurrence(reminderId: reminderID, occurrence: occurrence)
+        })
+    }
+
+    @discardableResult
+    func snooze(reminderID: String, occurrence: String) -> Task<Void?, Never> {
+        alertCenter.removeDelivered(reminderID + occurrence)
+        let until = clock().addingTimeInterval(30 * 60).millis
+        return perform(ignoringMissing {
+            try $0.snoozeOccurrence(reminderId: reminderID, occurrence: occurrence, untilMillis: until)
+        })
     }
 
     /// Une alerte affichée peut survivre à son rappel : agir dessus n'est pas une erreur.
@@ -263,15 +331,16 @@ final class AppModel {
     ) -> Task<T?, Never> {
         revision += 1
         let current = revision
-        let openList = selection
+        let (openList, now) = (self.openList, clock())
         return Task {
             do {
                 let (result, snapshot) = try await database.run { store in
-                    (Result { try change(store) }, try Snapshot(store, openList: openList))
+                    (Result { try change(store) }, try Snapshot(store, openList: openList, now: now))
                 }
                 if current == revision {
                     show(snapshot)
                     schedule(snapshot.alerts)
+                    refreshLater(snapshot, now: now)
                 }
                 let value = try result.get()
                 then(value)
@@ -289,8 +358,23 @@ final class AppModel {
         withAnimation(animated ? .default : nil) {
             if lists != snapshot.lists { lists = snapshot.lists }
             if nextAlerts != snapshot.nextAlerts { nextAlerts = snapshot.nextAlerts }
-            // Le détail reste affiché pendant le retour vers les listes.
-            if selection != nil, detail != snapshot.detail { detail = snapshot.detail }
+            if today != snapshot.today { today = snapshot.today }
+            dayStart = snapshot.dayStart
+            // Le détail reste affiché pendant le retour à l'écran précédent.
+            if openList != nil, detail != snapshot.detail { detail = snapshot.detail }
+        }
+    }
+
+    /// Si l'app reste ouverte, relit au début de la prochaine journée ou à la prochaine échéance.
+    private func refreshLater(_ snapshot: Snapshot, now: Date) {
+        let start = DateComponents(hour: snapshot.dayStart / 60, minute: snapshot.dayStart % 60)
+        let nextDay = Calendar.current.nextDate(after: now, matching: start, matchingPolicy: .nextTime)
+        refresh?.cancel()
+        guard let next = [nextDay, snapshot.alerts.first?.date].compactMap(\.self).min() else { return }
+        refresh = Task { [weak self] in
+            // Une seconde de marge, pour ne pas relire juste avant l'heure.
+            guard (try? await Task.sleep(for: .seconds(next.timeIntervalSince(now) + 1))) != nil else { return }
+            self?.load()
         }
     }
 
@@ -310,17 +394,22 @@ private struct Snapshot: Sendable {
     let detail: ListDetail?
     let alerts: [Alert]
     let nextAlerts: [ReminderTarget: Date]
+    let today: Today
+    let dayStart: Int
 
-    init(_ store: Store, openList: String?) throws {
+    init(_ store: Store, openList: String?, now date: Date) throws {
+        let (zone, now) = (TimeZone.current.identifier, date.millis)
+        _ = try store.resetRoutines(timeZone: zone, nowMillis: now)
         lists = try store.lists()
         detail = try lists.first { $0.id == openList }.map { try store.list(id: $0.id) }
-        let (zone, now) = (TimeZone.current.identifier, Date.now.millis)
         alerts = try store.upcomingAlerts(timeZone: zone, nowMillis: now, limit: SystemAlertCenter.limit)
         let next = try lists.flatMap { try store.nextAlerts(listId: $0.id, timeZone: zone, nowMillis: now) }
         nextAlerts = Dictionary(
             next.map { (ReminderTarget(listID: $0.listId, itemID: $0.itemId), $0.date) },
             uniquingKeysWith: min
         )
+        today = try store.today(timeZone: zone, nowMillis: now)
+        dayStart = Int(try store.dayStart())
     }
 }
 

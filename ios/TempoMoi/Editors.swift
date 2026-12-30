@@ -131,8 +131,8 @@ struct ItemEditor: View {
             Section("Texte") { TextField("Texte", text: $text) }
             Section("Quantité") { TextField("Facultative", text: $quantity) }
             Section("Note") { TextField("Facultative", text: $note, axis: .vertical).lineLimit(3...8) }
-            // Le rappel d'un élément coché ne sonne pas.
-            if !item.checked {
+            // Le rappel d'un élément coché ne sonne plus, sauf dans une routine, qui revient.
+            if !item.checked || model.lists?.first(where: { $0.id == item.listId })?.kind == .routine {
                 let target = ReminderTarget(listID: item.listId, itemID: item.id)
                 Section {
                     NavigationLink {
@@ -148,7 +148,7 @@ struct ItemEditor: View {
     }
 }
 
-private struct EditorForm<Fields: View>: View {
+struct EditorForm<Fields: View>: View {
     let title: LocalizedStringKey
     let action: LocalizedStringKey
     let canSave: Bool

@@ -10,6 +10,7 @@ struct AppModelTests {
 
     init() {
         model = AppModel(database: Database(url: url), alertCenter: FakeAlertCenter())
+        model.tab = .lists
     }
 
     @Test func addsAndChecksItems() async throws {

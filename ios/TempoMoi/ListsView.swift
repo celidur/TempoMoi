@@ -48,11 +48,7 @@ struct ListsView: View {
                 .listStyle(.insetGrouped)
             }
         } else if model.loadFailed {
-            ContentUnavailableView {
-                Label("Listes indisponibles", systemImage: "exclamationmark.triangle")
-            } actions: {
-                Button("Réessayer") { model.load() }
-            }
+            LoadFailedView(model: model)
         } else {
             Color(.systemGroupedBackground).ignoresSafeArea()
         }
@@ -62,33 +58,47 @@ struct ListsView: View {
 private struct ListRow: View {
     let list: ListSummary
     let reminder: Date?
+
+    var body: some View {
+        NavigationLink(value: list.id) {
+            ListLabel(list: list, reminder: reminder)
+        }
+    }
+}
+
+/// Icône, nom et progression d'une liste.
+struct ListLabel: View {
+    let list: ListSummary
+    let reminder: Date?
+    /// Pour une routine terminée.
+    var muted = false
     @ScaledMetric private var iconSize = 36
 
     var body: some View {
-        let color = ListColor(name: list.color).color
-        NavigationLink(value: list.id) {
-            HStack(spacing: 12) {
-                Image(systemName: ListIcon(name: list.icon).symbol)
-                    .foregroundStyle(color)
-                    .frame(width: iconSize, height: iconSize)
-                    .background(color.opacity(0.15), in: .rect(cornerRadius: iconSize / 4))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(list.name)
-                    Group {
-                        if list.total == 0 {
-                            Text("Aucun élément")
-                        } else {
-                            Text("\(Int(list.done)) sur \(Int(list.total))").monospacedDigit()
-                        }
+        let color = muted ? Color.secondary : ListColor(name: list.color).color
+        HStack(spacing: 12) {
+            Image(systemName: ListIcon(name: list.icon).symbol)
+                .foregroundStyle(color)
+                .frame(width: iconSize, height: iconSize)
+                .background(color.opacity(0.15), in: .rect(cornerRadius: iconSize / 4))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(list.name).foregroundStyle(muted ? Color.secondary : .primary)
+                Group {
+                    if list.total == 0 {
+                        Text("Aucun élément")
+                    } else if list.kind == .template {
+                        Text("\(Int(list.total)) éléments")
+                    } else {
+                        Text("\(Int(list.done)) sur \(Int(list.total))").monospacedDigit()
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    if let reminder { ReminderLabel(date: reminder) }
                 }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                if let reminder { ReminderLabel(date: reminder) }
             }
-            .padding(.vertical, 2)
         }
+        .padding(.vertical, 2)
     }
 }
 
