@@ -2,6 +2,7 @@ package com.celidur.tempomoi
 
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.icu.text.ListFormatter
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.ManagedActivityResultLauncher
@@ -143,16 +144,9 @@ private fun importText(summary: ImportSummary): String {
         R.plurals.count_lists to summary.lists.toInt(),
         R.plurals.count_items to summary.items.toInt(),
         R.plurals.count_reminders to summary.reminders.toInt(),
-    ).filter { it.second > 0 }
-    val total = counts.sumOf { it.second }
-    val names = counts.map { (text, count) -> pluralStringResource(text, count, count) }
-    val changes = if (total == 0) stringResource(R.string.import_nothing) else {
-        val onlyLists = counts.all { it.first == R.plurals.count_lists }
-        pluralStringResource(
-            if (onlyLists) R.plurals.imported_lists else R.plurals.imported,
-            total,
-            android.icu.text.ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(names),
-        )
-    }
+    ).filter { it.second > 0 }.map { (text, count) -> pluralStringResource(text, count, count) }
+    val locale = LocalConfiguration.current.locales[0]
+    val changes = if (counts.isEmpty()) stringResource(R.string.import_nothing)
+    else stringResource(R.string.imported, ListFormatter.getInstance(locale).format(counts))
     return if (summary.game) "$changes ${stringResource(R.string.import_game)}" else changes
 }

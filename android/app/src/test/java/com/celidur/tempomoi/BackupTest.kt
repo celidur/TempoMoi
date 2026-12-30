@@ -126,7 +126,7 @@ class BackupTest {
         val file = folder.newFile().apply { writeText("x".repeat(100_000)) }
 
         val request = pick("Exporter mes données", file)
-        answer("Tes données sont enregistrées dans le fichier.")
+        answer("Vos données sont enregistrées dans le fichier.")
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, request.action)
         assertEquals("TempoMoi-${LocalDate.now()}.json", request.getStringExtra(Intent.EXTRA_TITLE))
         assertEquals(content(), undated(file.readText()))
@@ -136,7 +136,7 @@ class BackupTest {
 
         core { deleteList(list) }
         pick("Importer un fichier", file)
-        answer("1 liste, 1 élément et 1 rappel ajoutés ou mis à jour.")
+        answer("Ajouté ou mis à jour : 1 liste, 1 élément et 1 rappel.")
         val detail = core { list(list) }
         assertEquals("Crème brûlée 🍮" to "2", detail.items.single().let { it.text to it.quantity })
         assertTrue(core { reminder(list, item) }!!.alarm)
@@ -160,7 +160,7 @@ class BackupTest {
         advance(120)
 
         pick("Importer un fichier", file)
-        answer("1 liste, 3 éléments et 3 rappels ajoutés ou mis à jour.")
+        answer("Ajouté ou mis à jour : 1 liste, 3 éléments et 3 rappels.")
 
         assertEquals(1, shown.size)
         assertEquals("À moi", shown.single().notification.extras.getString("android.title"))
@@ -177,7 +177,7 @@ class BackupTest {
             setReminder(createList("Maison", ListKind.SIMPLE, "red", "home").id, null, at(60), Repeat.Never)
         }
         pick("Importer un fichier", file)
-        answer("1 liste et 1 rappel ajoutés ou mis à jour.")
+        answer("Ajouté ou mis à jour : 1 liste et 1 rappel.")
         ui.waitForIdle()
         val asked = shadowOf(ui.activity).lastRequestedPermission
         assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), asked.requestedPermissions.toList())
@@ -196,7 +196,7 @@ class BackupTest {
 
         file.writeText(good.replace(Regex("(\"version\"\\s*:\\s*)\\d+"), "$1999"))
         pick("Importer un fichier", file)
-        answer("Mets d’abord l’app à jour : ce fichier vient d’une version plus récente.")
+        answer("Mettez d’abord l’app à jour : ce fichier vient d’une version plus récente.")
 
         file.writeBytes(ByteArray(BackupFiles.MAX_SIZE + 1))
         pick("Importer un fichier", file)

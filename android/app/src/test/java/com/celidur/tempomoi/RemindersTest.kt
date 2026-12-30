@@ -288,10 +288,12 @@ class RemindersTest {
         // La première alarme est celle que porte le service.
         val carried = shadowOf(service.get()).lastForegroundNotification.title()
         shown.single { it.title() == carried }.press("Arrêter")
-        await("première réponse") { shown.size == 1 }
+        // La notification disparaît d'abord, puis le service prend l'autre alarme sur le fil d'affichage.
+        await("première réponse") {
+            shown.size == 1 && shown.single().title() == shadowOf(service.get()).lastForegroundNotification.title()
+        }
         assertTrue(vibrating && !serviceStopped)
         assertEquals(1, players.count { it.isPlaying })
-        assertEquals(shown.single().title(), shadowOf(service.get()).lastForegroundNotification.title())
 
         shown.single().press("Arrêter")
         await("seconde réponse") { shown.isEmpty() && serviceStopped }
