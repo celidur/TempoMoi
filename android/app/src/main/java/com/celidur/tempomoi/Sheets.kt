@@ -94,7 +94,7 @@ fun ListSheet(list: ListSummary?, model: AppViewModel, onDismiss: () -> Unit) {
                 }
             }
         }
-        Choices(R.string.icon) {
+        Choices(R.string.icon, perRow = 4) {
             listIcons.forEach { (key, option) ->
                 val selected = key == icon
                 Swatch(selected, stringResource(option.label), { pickedIcon = key }) {
@@ -151,14 +151,14 @@ fun ItemSheet(item: Item, model: AppViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Choices(label: Int, spacing: Int = 0, content: @Composable () -> Unit) {
+private fun Choices(label: Int, spacing: Int = 0, perRow: Int = Int.MAX_VALUE, content: @Composable () -> Unit) {
     Column {
         Text(
             stringResource(label),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge,
         )
-        FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(spacing.dp)) { content() }
+        FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(spacing.dp), maxItemsInEachRow = perRow) { content() }
     }
 }
 
