@@ -78,11 +78,13 @@ final class TempoMoiUITests: XCTestCase {
         try audit(app)
 
         app.buttons["Réglages"].tap()
+        // Avant de faire défiler : ensuite, un texte peut s'arrêter à moitié sous la barre du haut.
         let export = app.buttons["Exporter mes données"]
+        XCTAssert(app.buttons["Enregistrer"].waitForExistence(timeout: 5))
+        try audit(app, except: .dynamicType)
         for _ in 0..<3 where !export.isHittable { app.swipeUp() }
         XCTAssert(export.isHittable)
         attachScreenshot("reglages-grand-texte")
-        try audit(app, except: .dynamicType)
     }
 
     /// Va jusqu'à la vraie notification : « Fait » doit cocher l'élément sans ouvrir l'app.
@@ -186,7 +188,7 @@ final class TempoMoiUITests: XCTestCase {
         attachScreenshot("aujourdhui-termine")
 
         app.buttons["Réglages"].tap()
-        XCTAssert(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Enregistrer"].waitForExistence(timeout: 5))
         attachScreenshot("reglages")
     }
 
@@ -418,7 +420,7 @@ final class TempoMoiUITests: XCTestCase {
         app.tabBars.buttons["Aujourd’hui"].tap()
 
         app.buttons["Réglages"].tap()
-        XCTAssert(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Enregistrer"].waitForExistence(timeout: 5))
         // Des textes standard sont signalés en bas de l'écran : `testStaysUsableWithLargeText` vérifie la page en grand.
         try inspectInBothAppearances("reglages", in: app, except: .dynamicType)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thème'")).firstMatch.tap()
@@ -514,7 +516,9 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.buttons["Créer une liste"].waitForExistence(timeout: 5))
     }
 
-    private func launch(_ arguments: String...) -> XCUIApplication {
+    private func launch(_ arguments: String...) -> XCUIApplication { launch(arguments) }
+
+    private func launch(_ arguments: [String]) -> XCUIApplication {
         continueAfterFailure = false
         requestAppearance(.light)
         let app = XCUIApplication()
@@ -582,6 +586,26 @@ final class TempoMoiUITests: XCTestCase {
         attachScreenshot("\(name)-sombre")
         try audit(app, except: excluded)
         setAppearance(.light)
+    }
+
+    func testProvisoireSombre() throws {
+        for theme in ["dark", "light", nil] {
+            let app = launch(theme.map { ["-theme", $0] } ?? [])
+            XCTAssert(app.staticTexts["Rien de prévu aujourd’hui"].waitForExistence(timeout: 15))
+            print("** Sombre : thème \(theme ?? "système"), écran sombre \(isScreenDark())")
+        }
+        do {
+            try "dark".write(toFile: "/tmp/tempomoi-apparence", atomically: false, encoding: .utf8)
+            print("** Sombre : fichier écrit")
+        } catch { print("** Sombre : \(error)") }
+        XCUIDevice.shared.appearance = .dark
+        for second in 0..<15 {
+            Thread.sleep(forTimeInterval: 2)
+            print("** Sombre : \(second * 2) s, écran sombre \(isScreenDark()), demandé \(XCUIDevice.shared.appearance.rawValue)")
+        }
+        XCUIApplication().launch()
+        Thread.sleep(forTimeInterval: 5)
+        print("** Sombre : après relance, écran sombre \(isScreenDark())")
     }
 
     /// Attend que l'écran ait vraiment changé : sinon, l'audit sombre jugerait encore l'écran clair.

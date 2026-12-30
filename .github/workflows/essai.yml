@@ -1,0 +1,81 @@
+name: Essai
+on:
+  push:
+    branches: [claude/project-thread-lqhcfl]
+    paths: [.github/workflows/essai.yml]
+permissions:
+  contents: read
+concurrency:
+  group: essai-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { choix: testProvisoireSombre }
+          - { choix: testStaysUsableWithLargeText }
+    steps:
+      - uses: actions/checkout@v4
+      - id: core
+        uses: actions/cache/restore@v4
+        with: &core-cache
+          path: |
+            ios/Generated
+            ios/TempoMoiCore.xcframework
+          key: ios-core-${{ hashFiles('Cargo.*', 'core/**', 'ffi/**', 'scripts/ios.sh', 'scripts/bindings.sh') }}
+      - if: steps.core.outputs.cache-hit != 'true'
+        run: scripts/ios.sh
+      # Enregistré tout de suite, pour ne pas recompiler le cœur après un test raté.
+      - if: steps.core.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: *core-cache
+      - name: Démarrer un simulateur
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E 'iPhone|--'
+          udid=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+      - name: Installer xcodegen
+        env:
+          VERSION: 2.49.1
+          SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$VERSION/xcodegen.zip"
+          echo "$SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - run: xcodegen
+        working-directory: ios
+      - name: Compiler et tester sur simulateur
+        working-directory: ios
+        run: |
+          set -o pipefail
+          # Les tests y écrivent « dark » ou « light » : iOS 26 ignore leur propre demande sous `xcodebuild`.
+          while sleep 0.5; do
+            wanted=$(cat /tmp/tempomoi-apparence 2>/dev/null || true)
+            if [ -n "$wanted" ] && [ "$wanted" != "${current:-}" ]; then
+              echo "** hôte : $wanted, avant $(xcrun simctl ui "$SIMULATOR" appearance)"
+              xcrun simctl ui "$SIMULATOR" appearance "$wanted" && current=$wanted
+              echo "** hôte : après $(xcrun simctl ui "$SIMULATOR" appearance)"
+            fi
+          done &
+          trap "kill $!" EXIT
+          # Signée localement : sinon, iOS 26 ne retrouve pas l'action « Plus tard » d'une alarme (ActionNotFound).
+          xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
+            -destination "id=$SIMULATOR" -parallel-testing-enabled NO \
+            -only-testing:TempoMoiUITests/TempoMoiUITests/${{ matrix.choix }} \
+            -derivedDataPath build/derived -resultBundlePath build/result.xcresult \
+            | grep -E '(error|warning):|^(✔|✘|◇)|Test (Case|Suite|run)|Executed|\*\*|failed'
+      - if: always()
+        run: |
+          ls -la /tmp/tempomoi-apparence || true
+          find ~/Library/Developer/CoreSimulator/Devices -name "tempomoi-apparence" 2>/dev/null | head
+          for m in dark light dark; do xcrun simctl ui "$SIMULATOR" appearance $m; echo "** direct $m : $(xcrun simctl ui "$SIMULATOR" appearance)"; done
