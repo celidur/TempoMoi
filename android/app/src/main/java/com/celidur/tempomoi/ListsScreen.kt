@@ -51,8 +51,9 @@ private const val NEW_LIST = ""
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ListsScreen(lists: List<ListSummary>, model: AppViewModel, snackbar: SnackbarHostState) {
+fun ListsScreen(lists: List<ListSummary>, state: UiState, model: AppViewModel, snackbar: SnackbarHostState) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var reminding by rememberSaveable { mutableStateOf<ReminderTarget?>(null) }
     val reorder = rememberReorderState(lists, ListSummary::id, model::moveList)
 
     Scaffold(
@@ -91,8 +92,10 @@ fun ListsScreen(lists: List<ListSummary>, model: AppViewModel, snackbar: Snackba
                 val dragged = reorder.isDragged(list.id)
                 ListRow(
                     list,
+                    state.due[list.id],
                     lifted = dragged,
                     onEdit = { editing = list.id },
+                    onReminder = { reminding = ReminderTarget(list.id, null, list.name) },
                     onDelete = { model.deleteList(list.id) },
                     modifier = Modifier
                         .then(if (dragged) Modifier.zIndex(1f) else Modifier.animateItem())
@@ -110,6 +113,7 @@ fun ListsScreen(lists: List<ListSummary>, model: AppViewModel, snackbar: Snackba
         val list = lists.find { it.id == id }
         if (list != null || id == NEW_LIST) ListSheet(list, model) { editing = null }
     }
+    reminding?.let { ReminderSheet(it, state.access, model) { reminding = null } }
 }
 
 @Composable
@@ -127,8 +131,10 @@ private fun PaddingValues.withListMargins(): PaddingValues {
 @Composable
 private fun ListRow(
     list: ListSummary,
+    due: Due?,
     lifted: Boolean,
     onEdit: () -> Unit,
+    onReminder: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier,
     contentModifier: Modifier,
@@ -158,8 +164,9 @@ private fun ListRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                due?.let { DueLabel(it) }
             }
-            ListMenu(stringResource(R.string.list_options, list.name), onEdit, onDelete)
+            ListMenu(stringResource(R.string.list_options, list.name), onEdit, onReminder, onDelete)
         }
     }
 }

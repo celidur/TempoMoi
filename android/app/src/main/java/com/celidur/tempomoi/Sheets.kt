@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -16,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -114,7 +116,7 @@ fun ListSheet(list: ListSummary?, model: AppViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun ItemSheet(item: Item, model: AppViewModel, onDismiss: () -> Unit) {
+fun ItemSheet(item: Item, due: Due?, model: AppViewModel, onReminder: () -> Unit, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(item.text) }
     var quantity by rememberSaveable { mutableStateOf(item.quantity.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(item.note.orEmpty()) }
@@ -143,6 +145,14 @@ fun ItemSheet(item: Item, model: AppViewModel, onDismiss: () -> Unit) {
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
             minLines = 2,
         )
+        // Un élément coché ne sonne pas.
+        if (!item.checked) OutlinedButton(onReminder, Modifier.fillMaxWidth()) {
+            Icon(painterResource(R.drawable.ic_bell), null, Modifier.size(18.dp))
+            Text(
+                due?.let { dueText(it) } ?: stringResource(R.string.add_reminder),
+                Modifier.padding(start = 8.dp),
+            )
+        }
         SaveButton(text.isNotBlank()) {
             model.updateItem(item.id, text, quantity, note)
             close()
@@ -151,7 +161,7 @@ fun ItemSheet(item: Item, model: AppViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Choices(label: Int, spacing: Int = 0, perRow: Int = Int.MAX_VALUE, content: @Composable () -> Unit) {
+fun Choices(label: Int, spacing: Int = 0, perRow: Int = Int.MAX_VALUE, content: @Composable () -> Unit) {
     Column {
         Text(
             stringResource(label),
@@ -175,5 +185,5 @@ private fun Swatch(selected: Boolean, label: String, onClick: () -> Unit, conten
 }
 
 @Composable
-private fun SaveButton(enabled: Boolean, onClick: () -> Unit) =
+fun SaveButton(enabled: Boolean, onClick: () -> Unit) =
     Button(onClick, Modifier.fillMaxWidth(), enabled) { Text(stringResource(R.string.save)) }

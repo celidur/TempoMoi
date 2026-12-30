@@ -1,5 +1,6 @@
 package com.celidur.tempomoi
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
@@ -35,8 +36,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openFrom(intent)
         setContent { TempoMoiTheme { App(model) } }
         keepSplashUntilLoaded()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        model.onStart()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
+    /** Ouvre la liste de la notification touchée, sauf au retour depuis les apps récentes. */
+    private fun openFrom(intent: Intent) {
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        intent.getStringExtra(LIST_ID)?.let(model::open)
     }
 
     private fun keepSplashUntilLoaded() {
@@ -49,6 +67,10 @@ class MainActivity : ComponentActivity() {
             }
         })
     }
+
+    companion object {
+        const val LIST_ID = "listId"
+    }
 }
 
 @Composable
@@ -59,14 +81,26 @@ fun App(model: AppViewModel) {
 
     state.message?.let { message ->
         val resources = LocalResources.current
+        val openSettings = rememberSettingsLauncher()
         LaunchedEffect(message) {
             val text = message.count?.let { resources.getQuantityString(message.text, it, it) }
                 ?: resources.getString(message.text)
-            val action = message.undo?.let { resources.getString(R.string.undo) }
+            val action = when {
+                message.undo != null -> resources.getString(R.string.undo)
+                message.settings != null -> resources.getString(R.string.open_settings)
+                else -> null
+            }
             val result = snackbar.showSnackbar(text, action, duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) model.undo(message) else model.dismiss(message)
+            if (result == SnackbarResult.ActionPerformed) {
+                message.settings?.let(openSettings)
+                model.undo(message)
+            } else {
+                model.dismiss(message)
+            }
         }
     }
+
+    AlertPermissions(state.permissionStep, model)
 
     BackHandler(enabled = state.openId != null, onBack = model::close)
 
@@ -84,10 +118,11 @@ fun App(model: AppViewModel) {
             when {
                 state.loadFailed -> LoadError(model::reload)
                 state.lists == null -> Box(Modifier.fillMaxSize())
-                openId == null -> ListsScreen(state.lists.orEmpty(), model, snackbar)
+                openId == null -> ListsScreen(state.lists.orEmpty(), state, model, snackbar)
                 else -> DetailScreen(
                     list = state.lists?.find { it.id == openId } ?: state.detail?.list?.takeIf { it.id == openId },
                     items = state.detail?.takeIf { it.list.id == openId }?.items,
+                    state = state,
                     model = model,
                     snackbar = snackbar,
                 )
