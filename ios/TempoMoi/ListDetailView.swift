@@ -7,6 +7,7 @@ struct ListDetailView: View {
     @State private var newText = ""
     @State private var editMode = EditMode.inactive
     @FocusState private var addFieldFocused: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let color = ListColor(name: list.color).color
@@ -91,13 +92,20 @@ struct ListDetailView: View {
 
     private func addBar(scrollTo: @escaping (String) -> Void) -> some View {
         HStack(spacing: 8) {
-            TextField("Ajouter un élément", text: $newText)
+            // En très grand texte, l'invite complète serait coupée.
+            TextField(
+                "Ajouter un élément",
+                text: $newText,
+                prompt: textSize.isAccessibilitySize ? Text("Ajouter") : Text("Ajouter un élément")
+            )
+                .accessibilityLabel("Ajouter un élément")
                 .focused($addFieldFocused)
                 .submitLabel(.next)
                 .onSubmit { add(then: scrollTo) }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
                 .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.systemGray2)) }
             Button("Ajouter", systemImage: "plus.circle.fill") { add(then: scrollTo) }
                 .labelStyle(.iconOnly)
                 .font(.title)

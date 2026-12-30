@@ -6,6 +6,7 @@ struct ListsView: View {
 
     var body: some View {
         content
+            .background(Color(.systemGroupedBackground), ignoresSafeAreaEdges: .all)
             .navigationTitle("Listes")
             .toolbar {
                 if model.lists?.isEmpty == false {

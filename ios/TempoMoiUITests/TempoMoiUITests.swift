@@ -56,6 +56,12 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(row("Lait", "À faire", in: app).isHittable)
         attachScreenshot("grand-texte")
         try audit(app)
+        XCUIDevice.shared.appearance = .dark
+        app.buttons["Options"].tap()
+        app.buttons["Modifier la liste"].tap()
+        XCTAssert(app.textFields["Nom"].waitForExistence(timeout: 5))
+        attachScreenshot("edition-sombre-grand-texte")
+        XCUIDevice.shared.appearance = .light
     }
 
     /// Va jusqu'à la vraie notification : « Fait » doit cocher l'élément sans ouvrir l'app.
@@ -70,6 +76,7 @@ final class TempoMoiUITests: XCTestCase {
         app.buttons["Modifier"].firstMatch.tap()
         let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
         XCTAssert(link.waitForExistence(timeout: 5))
+        attachScreenshot("edition-element")
         link.tap()
         let page = app.navigationBars["Rappel"]
         XCTAssert(page.waitForExistence(timeout: 5))
@@ -171,7 +178,16 @@ final class TempoMoiUITests: XCTestCase {
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
             issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
+                || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
         }
+    }
+
+    /// Le clavier d'Apple a sa propre fenêtre, et certains de ses éléments n'ont pas de description.
+    private func isInSystemKeyboard(_ element: XCUIElement?, of app: XCUIApplication) -> Bool {
+        guard let element, app.keyboards.firstMatch.exists else { return false }
+        let (type, frame) = (element.elementType, element.frame)
+        return app.windows.containing(.keyboard, identifier: nil).descendants(matching: type)
+            .allElementsBoundByIndex.contains { $0.frame == frame }
     }
 
     private func attachScreenshot(_ name: String) {
