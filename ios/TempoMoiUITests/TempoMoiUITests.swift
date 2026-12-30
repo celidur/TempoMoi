@@ -161,7 +161,8 @@ final class TempoMoiUITests: XCTestCase {
         // La bannière cache le haut de l'écran, et l'audit la prendrait pour un texte de l'app.
         let banner = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
-        _ = banner.waitForExistence(timeout: 5)
+        // Sur une machine chargée, elle peut arriver bien après l'écran.
+        _ = banner.waitForExistence(timeout: 30)
         XCTAssert(banner.waitForNonExistence(timeout: 60))
         try inspectInBothAppearances("aujourdhui", in: app)
         done.tap()
