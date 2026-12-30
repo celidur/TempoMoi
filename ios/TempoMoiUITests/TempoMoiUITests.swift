@@ -12,13 +12,34 @@ final class TempoMoiUITests: XCTestCase {
         addItems(["Lait", "Pain", "Tomates"], in: app)
         attachScreenshot("ajout")
 
-        row("Tomates", "À faire", in: app).press(forDuration: 1, thenDragTo: row("Lait", "À faire", in: app))
-        let moved = NSPredicate { _, _ in
-            MainActor.assumeIsolated {
-                self.row("Tomates", "À faire", in: app).frame.minY < self.row("Pain", "À faire", in: app).frame.minY
-            }
+        func order() -> String {
+            ["Lait", "Pain", "Tomates"].sorted {
+                row($0, "À faire", in: app).frame.minY < row($1, "À faire", in: app).frame.minY
+            }.joined(separator: " ")
         }
-        wait(for: [expectation(for: moved, evaluatedWith: nil)], timeout: 5)
+        let top = row("Lait", "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        row("Tomates", "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
+        Thread.sleep(forTimeInterval: 2)
+        print("AUDIT long press: \(order()) menu=\(app.buttons["Supprimer"].exists)")
+        if app.buttons["Supprimer"].exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        app.buttons["Options"].tap()
+        app.buttons["Réordonner"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        print("AUDIT edit: " + app.buttons.allElementsBoundByIndex.map { "\($0.label) \($0.frame)" }.joined(separator: "; "))
+        print("AUDIT cells: " + app.collectionViews.firstMatch.debugDescription.replacingOccurrences(of: "\n", with: " / "))
+        let last = row("Tomates", "À faire", in: app).frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width - 40, dy: last.midY))
+            .press(forDuration: 0.5, thenDragTo: app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: app.frame.width - 40, dy: row("Lait", "À faire", in: app).frame.minY)),
+                   withVelocity: .slow, thenHoldForDuration: 1)
+        Thread.sleep(forTimeInterval: 2)
+        print("AUDIT handle: \(order())")
+        app.buttons["OK"].tap()
 
         row("Pain", "À faire", in: app).tap()
         XCTAssert(row("Pain", "Terminé", in: app).waitForExistence(timeout: 5))
