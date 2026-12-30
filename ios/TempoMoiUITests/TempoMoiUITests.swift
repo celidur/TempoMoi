@@ -256,6 +256,7 @@ final class TempoMoiUITests: XCTestCase {
         // Laisse finir le coup porté au boss : un texte qui s'efface manque de contraste.
         Thread.sleep(forTimeInterval: 2)
         // L'audit se trompe sur la taille des textes : `testGameTextGrowsWithTheSystemSize` la vérifie.
+        avoidCutTexts(in: app)
         try inspectInBothAppearances("jeu", in: app, except: .dynamicType)
 
         app.buttons["Modifier : Compagnon"].tap()
@@ -271,6 +272,7 @@ final class TempoMoiUITests: XCTestCase {
 
         scroll(to: app.buttons["Avancer, 200 points"], in: app)
         app.swipeUp(velocity: .slow)
+        avoidCutTexts(in: app)
         try inspectInBothAppearances("jeu-carte", in: app, except: .dynamicType)
         let reward = app.buttons["Prendre : Un épisode de série, 60 points"]
         scroll(to: reward, in: app)
@@ -646,7 +648,10 @@ final class TempoMoiUITests: XCTestCase {
         _ app: XCUIApplication, except excluded: XCUIAccessibilityAuditType = [], attempts: Int = 3
     ) throws {
         do {
-            try runAudit(app, except: excluded)
+            // Un audit fait défiler l'écran, et mesurerait ensuite le contraste au mauvais endroit : il passe donc seul, en premier.
+            for types in [XCUIAccessibilityAuditType.contrast, .all.subtracting(.contrast)] {
+                try runAudit(app, for: types.subtracting(excluded))
+            }
         } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit"
             && error.code == -56 && attempts > 1 {
             Thread.sleep(forTimeInterval: 5)
@@ -654,11 +659,11 @@ final class TempoMoiUITests: XCTestCase {
         }
     }
 
-    private func runAudit(_ app: XCUIApplication, except excluded: XCUIAccessibilityAuditType) throws {
+    private func runAudit(_ app: XCUIApplication, for types: XCUIAccessibilityAuditType) throws {
         // Un audit liste tous ses problèmes, pas seulement le premier.
         continueAfterFailure = true
         defer { continueAfterFailure = false }
-        try app.performAccessibilityAudit(for: .all.subtracting(excluded)) { issue in
+        try app.performAccessibilityAudit(for: types) { issue in
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
             let ignored = issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
@@ -685,6 +690,22 @@ final class TempoMoiUITests: XCTestCase {
         let (type, frame) = (element.elementType, element.frame)
         return [app.navigationBars, app.tabBars].contains { bars in
             bars.descendants(matching: type).allElementsBoundByIndex.contains { $0.frame == frame }
+        }
+    }
+
+    /// Fait défiler un peu tant qu'un texte est à moitié sous une barre : l'audit le dirait inaccessible.
+    private func avoidCutTexts(in app: XCUIApplication) {
+        let edges = [app.navigationBars.firstMatch.frame.maxY, app.tabBars.firstMatch.frame.minY]
+        for _ in 0..<8 {
+            let isCut = app.staticTexts.allElementsBoundByIndex.map(\.frame).contains { frame in
+                edges.contains { frame.minY < $0 && $0 < frame.maxY }
+            }
+            guard isCut else { return }
+            // Le long du bord, où rien ne se touche.
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.6))
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -30)), withVelocity: .slow,
+                thenHoldForDuration: 0.3)
         }
     }
 
