@@ -103,13 +103,16 @@ struct ListLabel: View {
 }
 
 extension View {
+    /// Un geste par action : côte à côte, « Modifier » n'apparaissait qu'en glissant loin.
     /// Pas de menu contextuel : l'appui long sert à déplacer la ligne.
     func rowActions(edit: @escaping () -> Void, delete: @escaping () -> Void) -> some View {
-        swipeActions {
+        swipeActions(edge: .leading) {
+            Button("Modifier", systemImage: "pencil", action: edit).tint(.gray)
+        }
+        .swipeActions(edge: .trailing) {
             Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
                 // La couleur de la liste remplacerait le rouge du système.
                 .tint(.red)
-            Button("Modifier", systemImage: "pencil", action: edit).tint(.gray)
         }
     }
 }

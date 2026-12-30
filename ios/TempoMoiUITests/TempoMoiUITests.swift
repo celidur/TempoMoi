@@ -28,6 +28,8 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.staticTexts["Terminés"].exists)
 
         row("Lait", "À faire", in: app).swipeLeft()
+        XCTAssert(app.buttons["Supprimer"].firstMatch.waitForExistence(timeout: 5))
+        attachScreenshot("glisser-supprimer")
         app.buttons["Supprimer"].firstMatch.tap()
         XCTAssert(app.buttons["Annuler"].waitForExistence(timeout: 5))
         XCTAssertFalse(row("Lait", "À faire", in: app).exists)
@@ -128,7 +130,7 @@ final class TempoMoiUITests: XCTestCase {
         app.buttons["Nouvelle liste"].tap()
         createList("Maison", in: app)
         addItems(["Plantes"], in: app)
-        row("Plantes", "À faire", in: app).swipeLeft()
+        row("Plantes", "À faire", in: app).swipeRight()
         app.buttons["Modifier"].firstMatch.tap()
         let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
         XCTAssert(link.waitForExistence(timeout: 5))
