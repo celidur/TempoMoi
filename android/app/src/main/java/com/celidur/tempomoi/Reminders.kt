@@ -7,7 +7,6 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -33,7 +32,7 @@ import uniffi.tempomoi_ffi.StoreException
 import uniffi.tempomoi_ffi.Today
 
 /** Relie les échéances du cœur Rust aux alarmes et aux notifications d'Android. À appeler dans `Storage.run`. */
-class Reminders(private val app: Application) {
+class Reminders(private val app: Application, private val ringer: Ringer) {
     private val alarms = app.getSystemService<AlarmManager>()!!
     private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val notifications = NotificationManagerCompat.from(app)
@@ -180,20 +179,26 @@ class Reminders(private val app: Application) {
 
     /** Coupe les alarmes dont le rappel a été coché, supprimé ou changé ailleurs que dans la notification. */
     private fun silenceAnswered(store: Store) {
-        val ringing = notifications.activeNotifications.filter { it.notification.channelId == ALARM_CHANNEL }
+        val insistent = notifications.activeNotifications
+            .filter { it.notification.channelId == FALLBACK_CHANNEL }
+            .mapNotNull { it.tag }
+        val ringing = ringer.tags + insistent
         if (ringing.isEmpty()) return
         val waiting = store.today(zone, clock()).late.filter(Alert::alarm).map { tag(it.reminderId, "") }
-        ringing.filter { shown -> waiting.none { shown.tag?.startsWith(it) == true } }
-            .forEach { notifications.cancel(it.tag, it.id) }
+        ringing.filter { tag -> waiting.none(tag::startsWith) }.forEach(::dismissTag)
     }
 
     /** Retire les notifications d'un rappel supprimé ou remplacé : leurs boutons n'agiraient plus. */
-    fun dismiss(reminderId: String) = notifications.activeNotifications
-        .filter { it.tag?.startsWith(tag(reminderId, "")) == true }
-        .forEach { notifications.cancel(it.tag, it.id) }
+    fun dismiss(reminderId: String) = (ringer.tags + notifications.activeNotifications.mapNotNull { it.tag })
+        .filter { it.startsWith(tag(reminderId, "")) }
+        .forEach(::dismissTag)
 
-    fun dismiss(reminderId: String, occurrence: String) =
-        notifications.cancel(tag(reminderId, occurrence), NOTIFICATION_ID)
+    fun dismiss(reminderId: String, occurrence: String) = dismissTag(tag(reminderId, occurrence))
+
+    private fun dismissTag(tag: String) {
+        ringer.stop(tag)
+        notifications.cancel(tag, NOTIFICATION_ID)
+    }
 
     private fun tag(reminderId: String, occurrence: String) = "$reminderId/$occurrence"
 
@@ -241,12 +246,33 @@ class Reminders(private val app: Application) {
         createChannels()
         val timeLeft = alert.atMillis + RINGING - now
         val rings = alert.alarm && timeLeft > 0 && alarmsAllowed
-        if (!rings && !notificationsAllowed) return
+        val tag = tag(alert.reminderId, alert.occurrence)
+        if (rings) ringer.start(
+            tag,
+            RingingAlarm(
+                ringing = notification(alert, ALARM_CHANNEL)
+                    // Depuis Android 14, balayer cette notification n'arrête pas le service.
+                    .setDeleteIntent(button(alert, AlertReceiver.STOP))
+                    .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                    .setOnlyAlertOnce(true)
+                    .build(),
+                insistent = notification(alert, FALLBACK_CHANNEL).setTimeoutAfter(timeLeft).build()
+                    .apply { flags = flags or Notification.FLAG_INSISTENT },
+                missed = notification(alert, CHANNEL).setSilent(true).build(),
+            ),
+            timeLeft,
+        ) else if (notificationsAllowed) notifications.notify(tag, NOTIFICATION_ID, notification(alert, CHANNEL).build())
+    }
+
+    private fun notification(alert: Alert, channel: String): NotificationCompat.Builder {
+        val rings = channel != CHANNEL
         val open = Intent(app, MainActivity::class.java)
             .setData(uri(alert))
             .putExtra(MainActivity.LIST_ID, alert.listId)
+            .putExtra(AlertReceiver.REMINDER_ID, alert.reminderId)
+            .putExtra(AlertReceiver.OCCURRENCE, alert.occurrence)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val builder = NotificationCompat.Builder(app, if (rings) ALARM_CHANNEL else CHANNEL)
+        val builder = NotificationCompat.Builder(app, channel)
             .setSmallIcon(if (rings) R.drawable.ic_alarm else R.drawable.ic_bell)
             .setColor(app.getColor(R.color.launcher_background))
             .setContentTitle(alert.itemText ?: alert.listName)
@@ -259,13 +285,14 @@ class Reminders(private val app: Application) {
             .setContentIntent(PendingIntent.getActivity(app, 0, open, IMMUTABLE))
             .addAction(0, app.getString(R.string.alert_done), button(alert, AlertReceiver.COMPLETE))
             .addAction(0, app.getString(R.string.alert_later), button(alert, AlertReceiver.SNOOZE))
-        if (rings) builder
-            .addAction(0, app.getString(R.string.alert_stop), button(alert, AlertReceiver.STOP))
-            .setTimeoutAfter(timeLeft)
-        val notification = builder.build()
-        // Répète le son et la vibration jusqu'à une réponse.
-        if (rings) notification.flags = notification.flags or Notification.FLAG_INSISTENT
-        notifications.notify(tag(alert.reminderId, alert.occurrence), NOTIFICATION_ID, notification)
+        if (rings) builder.addAction(0, app.getString(R.string.alert_stop), button(alert, AlertReceiver.STOP))
+        return builder
+    }
+
+    /** Pour un service démarré après l'arrêt de son alarme, le temps qu'il se ferme. */
+    fun emptyAlarm(): Notification {
+        createChannels()
+        return NotificationCompat.Builder(app, ALARM_CHANNEL).setSmallIcon(R.drawable.ic_alarm).build()
     }
 
     private fun button(alert: Alert, action: String): PendingIntent {
@@ -285,18 +312,21 @@ class Reminders(private val app: Application) {
             NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName(app.getString(R.string.reminders))
                 .build(),
+            // Muet : c'est le service qui joue la sonnerie.
             NotificationChannelCompat.Builder(ALARM_CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName(app.getString(R.string.alarms))
+                .setSound(null, AlarmService.ALARM_AUDIO)
+                .setVibrationEnabled(false)
+                .build(),
+            NotificationChannelCompat.Builder(FALLBACK_CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(app.getString(R.string.alarms_fallback))
                 .setSound(
                     // Cette adresse suit la sonnerie d'alarme choisie dans le téléphone.
                     Settings.System.DEFAULT_ALARM_ALERT_URI,
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
+                    AlarmService.ALARM_AUDIO,
                 )
                 .setVibrationEnabled(true)
-                .setVibrationPattern(longArrayOf(0, 800, 800))
+                .setVibrationPattern(VIBRATION)
                 .build(),
         ),
     )
@@ -306,10 +336,12 @@ class Reminders(private val app: Application) {
 
     companion object {
         const val CHANNEL = "reminders"
-        const val ALARM_CHANNEL = "alarms"
+        const val ALARM_CHANNEL = "ringing"
+        const val FALLBACK_CHANNEL = "alarms"
+        val VIBRATION = longArrayOf(0, 800, 800)
         const val ALARM_LIMIT = 60
         val SNOOZE = 30.minutes
-        private const val NOTIFICATION_ID = 1
+        const val NOTIFICATION_ID = 1
         private const val IMMUTABLE = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         private const val TAG = "Reminders"
         private const val CATCH_UP_LIMIT = 1_000u

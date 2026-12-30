@@ -86,6 +86,7 @@
     <string name="alert_stop">Arrêter</string>
     <string name="alarm">Alarme</string>
     <string name="alarms">Alarmes</string>
+    <string name="alarms_fallback">Alarmes, en secours</string>
     <string name="alarm_text">Sonne même en silencieux.</string>
     <string name="alarm_off">Sans autorisation, cette alarme sera une simple notification.</string>
     <string name="alarm_title">Autoriser les alarmes ?</string>

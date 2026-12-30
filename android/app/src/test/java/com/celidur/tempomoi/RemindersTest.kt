@@ -7,7 +7,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.SystemClock
+import android.os.Vibrator
 import android.provider.Settings
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsOff
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import androidx.lifecycle.ViewModelProvider
 import java.time.Duration
@@ -43,10 +46,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
 import uniffi.tempomoi_ffi.ListKind
@@ -57,12 +63,16 @@ import uniffi.tempomoi_ffi.Store
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class RemindersTest {
+    private val players = mutableListOf<MediaPlayer>()
+
     /** Robolectric démarre en 1970, alors que l'app lit l'heure réelle. */
     @get:Rule(order = 0)
     val clock = object : ExternalResource() {
         override fun before() {
             SystemClock.setCurrentTimeMillis(Instant.now().toEpochMilli())
             ShadowAlarmManager.setAutoSchedule(true)
+            ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(3_000, 0) }
+            ShadowMediaPlayer.setCreateListener { player, _ -> players += player }
             ShadowAlarmManager.setCanScheduleExactAlarms(true)
         }
     }
@@ -184,12 +194,31 @@ class RemindersTest {
 
     private val Notification.insistent get() = flags and Notification.FLAG_INSISTENT != 0
 
+    /** Robolectric note les services demandés sans les lancer. */
+    private fun runService(): ServiceController<AlarmService> {
+        assertEquals(AlarmService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+        return Robolectric.buildService(AlarmService::class.java).create().startCommand(0, 1).also { service = it }
+    }
+
+    private lateinit var service: ServiceController<AlarmService>
+    private val vibrating get() = shadowOf(app.getSystemService<Vibrator>()!!).isVibrating
+    private val serviceStopped get() = shadowOf(service.get()).isStoppedBySelf
+
+    /** Lance la sonnerie de « Lait » : `advance` a déclenché l'alarme. */
+    private fun awaitRinging(count: Int = 1) {
+        await("service demandé") { app.ringer.tags.size == count }
+        runService()
+        ui.waitForIdle()
+        assertEquals(count, shown.size)
+        assertTrue(vibrating)
+    }
+
     /** Fait sonner l'alarme de « Lait », et renvoie sa liste et son élément. */
     private fun ring(repeat: Repeat = Repeat.Never): Pair<String, String> {
         allowNotifications()
         val ids = milk(inMinutes(10), repeat, alarm = true)
         advance(11)
-        await("alarme") { shown.size == 1 }
+        awaitRinging()
         return ids
     }
 
@@ -197,18 +226,21 @@ class RemindersTest {
     fun anAlarmRingsUntilStoppedWithoutCheckingAnything() {
         val (listId, _) = ring()
         val alarm = shown.single()
-        assertTrue(alarm.insistent)
         assertEquals(Reminders.ALARM_CHANNEL, alarm.channelId)
+        assertNotNull(alarm.deleteIntent)
         assertEquals(Notification.CATEGORY_ALARM, alarm.category)
         assertEquals(listOf("Fait", "Plus tard", "Arrêter"), alarm.actions.map { it.title })
-        assertTrue(alarm.timeoutAfter in 480_000L..600_000L)
-        val channel = app.getSystemService<NotificationManager>()!!.getNotificationChannel(Reminders.ALARM_CHANNEL)
-        assertEquals(AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
-        assertEquals(Settings.System.DEFAULT_ALARM_ALERT_URI, channel.sound)
-        assertTrue(channel.shouldVibrate())
+        // Le service sonne, donc le canal se tait.
+        val manager = app.getSystemService<NotificationManager>()!!
+        assertNull(manager.getNotificationChannel(Reminders.ALARM_CHANNEL).sound)
+        val player = players.last()
+        assertTrue(player.isPlaying && player.isLooping)
+        assertEquals(AudioAttributes.USAGE_ALARM, shadowOf(player).audioAttributes.usage)
 
         alarm.press("Arrêter")
-        await("arrêt") { shown.isEmpty() }
+        await("arrêt") { shown.isEmpty() && serviceStopped }
+        assertFalse(vibrating)
+        assertEquals(ShadowMediaPlayer.State.END, shadowOf(player).state)
         assertFalse(core { list(listId) }.items.single().checked)
         assertEquals(1, core { app.reminders.today(this) }.late.size)
         refresh()
@@ -222,8 +254,86 @@ class RemindersTest {
         await("report") { shown.isEmpty() && alarms.size == 1 }
         assertNotNull(alarms.single().alarmClockInfo)
         advance(31)
-        await("seconde alarme") { shown.size == 1 }
-        assertTrue(shown.single().insistent)
+        service.destroy()
+        awaitRinging()
+    }
+
+    @Test
+    fun anUnansweredAlarmLeavesASilentNotification() {
+        ring()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(10))
+        await("fin de la sonnerie") { serviceStopped }
+        assertFalse(vibrating)
+        val missed = shown.single()
+        assertEquals(Reminders.CHANNEL, missed.channelId)
+        assertEquals(listOf("Fait", "Plus tard"), missed.actions.map { it.title })
+        assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, missed.groupAlertBehavior)
+    }
+
+    @Test
+    fun answeringOneOfTwoAlarmsKeepsTheOtherRinging() {
+        allowNotifications()
+        val at = inMinutes(10)
+        val (listId, _) = milk(at, alarm = true)
+        core { setReminder(listId, addItem(listId, "Pain", null).id, at.toString(), Repeat.Never, true) }
+        refresh()
+        advance(11)
+        awaitRinging(2)
+        assertEquals(1, players.count { it.isPlaying })
+
+        // La première alarme est celle que porte le service.
+        val carried = shadowOf(service.get()).lastForegroundNotification.title()
+        shown.single { it.title() == carried }.press("Arrêter")
+        await("première réponse") { shown.size == 1 }
+        assertTrue(vibrating && !serviceStopped)
+        assertEquals(1, players.count { it.isPlaying })
+        assertEquals(shown.single().title(), shadowOf(service.get()).lastForegroundNotification.title())
+
+        shown.single().press("Arrêter")
+        await("seconde réponse") { shown.isEmpty() && serviceStopped }
+        assertFalse(vibrating)
+    }
+
+    @Test
+    fun aRefusedServiceFallsBackToAnInsistentNotification() {
+        allowNotifications()
+        val (_, _) = milk(inMinutes(10), alarm = true)
+        advance(11)
+        await("service demandé") { app.ringer.tags.size == 1 }
+        app.ringer.fallBack(IllegalStateException("refus"))
+        val alarm = shown.single()
+        assertTrue(alarm.insistent)
+        assertEquals(Reminders.FALLBACK_CHANNEL, alarm.channelId)
+        assertTrue(alarm.timeoutAfter in 480_000L..600_000L)
+        val channel = app.getSystemService<NotificationManager>()!!.getNotificationChannel(Reminders.FALLBACK_CHANNEL)
+        assertEquals(AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
+        assertEquals(Settings.System.DEFAULT_ALARM_ALERT_URI, channel.sound)
+        alarm.press("Arrêter")
+        await("arrêt") { shown.isEmpty() }
+    }
+
+    /** Android ferme l'app si un service demandé ne montre jamais sa notification. */
+    @Test
+    fun anAlarmAnsweredBeforeTheServiceStartsClosesItCleanly() {
+        allowNotifications()
+        milk(inMinutes(10), alarm = true)
+        advance(11)
+        await("service demandé") { app.ringer.tags.size == 1 }
+        app.ringer.tags.forEach(app.ringer::stop)
+        runService()
+        // Robolectric oublie la notification retirée, mais garde son numéro.
+        assertTrue(shadowOf(service.get()).lastForegroundNotificationId != 0)
+        assertTrue(serviceStopped)
+        assertFalse(vibrating)
+        assertEquals(0, shown.size)
+    }
+
+    @Test
+    fun openingTheAlarmStopsIt() {
+        ring()
+        val open = shadowOf(shown.single().contentIntent).savedIntent
+        ui.runOnUiThread { ReflectionHelpers.callInstanceMethod<Any>(ui.activity, "onNewIntent", ReflectionHelpers.ClassParameter.from(Intent::class.java, open)) }
+        await("arrêt") { shown.isEmpty() && serviceStopped }
     }
 
     @Test
@@ -240,8 +350,9 @@ class RemindersTest {
                 setReminder(listId, itemId, inAppMinutes(5).toString(), Repeat.Never, true)
             }
             refresh()
+            service.destroy()
             advance(6)
-            await("nouvelle alarme") { shown.size == 1 }
+            awaitRinging()
         }
         again()
         ui.runOnUiThread { model.setReminder(target, inAppMinutes(90), Repeat.Never, alarm = true) }
@@ -265,7 +376,9 @@ class RemindersTest {
         val (listId, _) = ring()
         core { addItem(listId, "Pain", null) }
         refresh()
-        assertTrue(shown.single().insistent)
+        ui.waitForIdle()
+        assertEquals(1, shown.size)
+        assertTrue(vibrating)
     }
 
     @Test

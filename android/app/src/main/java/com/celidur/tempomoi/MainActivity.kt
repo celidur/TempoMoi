@@ -63,6 +63,10 @@ class MainActivity : ComponentActivity() {
     private fun openFrom(intent: Intent) {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         intent.getStringExtra(LIST_ID)?.let(model::open)
+        val reminderId = intent.getStringExtra(AlertReceiver.REMINDER_ID) ?: return
+        val occurrence = intent.getStringExtra(AlertReceiver.OCCURRENCE) ?: return
+        // Android ne retire pas lui-même la notification d'un service.
+        (application as TempoMoiApp).reminders.dismiss(reminderId, occurrence)
     }
 
     private fun keepSplashUntilLoaded() {
