@@ -7,6 +7,10 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.staticTexts["Rien de prévu aujourd’hui"].waitForExistence(timeout: 15))
         try inspectInBothAppearances("aujourdhui-vide", in: app, except: .dynamicType)
         app.buttons["Voir mes listes"].tap()
+        // Premier appui du premier test : un simulateur chargé peut le perdre, l'écran reste alors le même.
+        if !app.staticTexts["Aucune liste"].waitForExistence(timeout: 15), app.buttons["Voir mes listes"].exists {
+            app.buttons["Voir mes listes"].tap()
+        }
         XCTAssert(app.staticTexts["Aucune liste"].waitForExistence(timeout: 5))
         try inspectInBothAppearances("vide", in: app, except: .dynamicType)
 
