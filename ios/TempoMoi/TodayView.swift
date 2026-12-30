@@ -105,6 +105,7 @@ struct TodayView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .readableWidth()
     }
 }
 

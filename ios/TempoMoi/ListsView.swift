@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ListsView: View {
     @Bindable var model: AppModel
+    /// À côté d'une liste ouverte, donc avec une ligne choisie à montrer.
+    var sidebar = false
     @State private var editMode = EditMode.inactive
 
     var body: some View {
@@ -39,6 +41,7 @@ struct ListsView: View {
                 List(selection: $model.selection) {
                     ForEach(lists) { list in
                         ListRow(list: list, reminder: model.nextAlerts[ReminderTarget(listID: list.id)])
+                            .modifier(SidebarRow(enabled: sidebar, selected: model.selection == list.id))
                             .rowActions(edit: { model.sheet = .list(list) }, delete: { model.deleteList(list) })
                     }
                     .onMove { model.moveList(from: $0, to: $1) }
@@ -50,6 +53,25 @@ struct ListsView: View {
             LoadFailedView(model: model)
         } else {
             Color(.systemGroupedBackground).ignoresSafeArea()
+        }
+    }
+}
+
+/// La sélection du système est un bleu plein, où l'icône et la progression disparaissent.
+private struct SidebarRow: ViewModifier {
+    let enabled: Bool
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .environment(\.backgroundProminence, .standard)
+                .listRowBackground(
+                    Color(.secondarySystemGroupedBackground)
+                        .overlay { if selected { Color.accentColor.opacity(0.15) } }
+                )
+        } else {
+            content
         }
     }
 }

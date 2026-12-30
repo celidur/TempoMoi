@@ -121,3 +121,21 @@ private extension UIColor {
         )
     }
 }
+
+extension View {
+    /// Centre une liste sur un écran large, au lieu d'étirer ses cartes. Ne change rien sur iPhone.
+    func readableWidth() -> some View { modifier(ReadableWidth()) }
+}
+
+private struct ReadableWidth: ViewModifier {
+    private static let limit: CGFloat = 700
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let extra = UIDevice.current.userInterfaceIdiom == .pad ? width - Self.limit : 0
+        content
+            // `nil` garde la marge du système.
+            .contentMargins(.horizontal, extra > 40 ? extra / 2 : nil, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}

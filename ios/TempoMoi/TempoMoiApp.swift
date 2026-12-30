@@ -36,6 +36,8 @@ struct RootView: View {
     // Sans ça, un iPad en portrait démarre avec les listes cachées.
     @State private var columns = NavigationSplitViewVisibility.all
     @Environment(\.scenePhase) private var scenePhase
+    /// Lue ici : une barre latérale se croit toujours étroite.
+    @Environment(\.horizontalSizeClass) private var width
 
     /// Changement de jour, d'heure ou de fuseau.
     private static let clockChanges = Publishers.MergeMany(
@@ -82,19 +84,36 @@ struct RootView: View {
 
     private var lists: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            ListsView(model: model)
+            ListsView(model: model, sidebar: width == .regular)
+                .splitViewBackground()
         } detail: {
-            if let list = model.selectedList {
-                ListDetailView(model: model, list: list).id(list.id)
-            } else {
-                ContentUnavailableView("Choisissez une liste", systemImage: "checklist")
-            }
+            detail.splitViewBackground()
         }
         .navigationSplitViewStyle(.balanced)
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let list = model.selectedList {
+            ListDetailView(model: model, list: list).id(list.id)
+        } else {
+            ContentUnavailableView("Choisissez une liste", systemImage: "checklist")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.systemGroupedBackground), ignoresSafeAreaEdges: .all)
+        }
     }
 }
 
 private extension View {
+    /// Sans ça, le blanc du conteneur dépasse derrière les onglets d'un iPad.
+    @ViewBuilder func splitViewBackground() -> some View {
+        if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+            containerBackground(Color(.systemGroupedBackground), for: .navigation)
+                .containerBackground(Color(.systemGroupedBackground), for: .navigationSplitView)
+        } else {
+            self
+        }
+    }
+
     func errorAlert(_ message: Binding<String?>) -> some View {
         alert(
             "Action impossible",

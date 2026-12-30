@@ -53,6 +53,7 @@ struct GameView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .readableWidth()
     }
 
     private func study(_ game: Game) -> some View {
