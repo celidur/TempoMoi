@@ -1,10 +1,10 @@
 use std::path::Path;
 
 use jiff::Timestamp;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params, types::FromSql};
 use uuid::Uuid;
 
-use crate::{Item, ListDetail, ListKind, ListSummary, game, schema};
+use crate::{Item, ListDetail, ListKind, ListSummary, Theme, game, schema};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -18,6 +18,10 @@ pub enum Error {
     InvalidGame,
     #[error("pas assez de points")]
     NotEnoughPoints,
+    #[error("ce fichier n'est pas une sauvegarde valide")]
+    InvalidBackup,
+    #[error("ce fichier vient d'une version plus récente de l'app")]
+    NewerBackup,
     #[error("base de données : {0}")]
     Database(#[from] rusqlite::Error),
 }
@@ -179,7 +183,25 @@ impl Store {
         self.reorder("items", OPEN_ITEMS, Some(&list_id), id, to_index)
     }
 
+    // Réglages
+
+    pub fn theme(&self) -> Result<Theme> {
+        Ok(self.setting::<String>("theme")?.as_deref().and_then(Theme::parse).unwrap_or(Theme::System))
+    }
+
+    pub fn set_theme(&mut self, theme: Theme) -> Result<()> {
+        put(&self.conn, "theme", theme.as_str())
+    }
+
     // Outils internes
+
+    pub(crate) fn setting<T: FromSql>(&self, key: &str) -> Result<Option<T>> {
+        Ok(self
+            .conn
+            .prepare_cached("SELECT value FROM settings WHERE key = ?1")?
+            .query_row([key], |r| r.get(0))
+            .optional()?)
+    }
 
     pub(crate) fn summary(&self, id: &str) -> Result<ListSummary> {
         let sql = format!("{LIST_COLUMNS} AND l.id = ?1 GROUP BY l.id");
@@ -279,4 +301,13 @@ fn optional(text: Option<&str>) -> Option<&str> {
 
 pub(crate) fn changed(rows: usize) -> Result<()> {
     if rows == 0 { Err(Error::NotFound) } else { Ok(()) }
+}
+
+pub(crate) fn put(conn: &Connection, key: &str, value: impl rusqlite::ToSql) -> Result<()> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )?;
+    Ok(())
 }

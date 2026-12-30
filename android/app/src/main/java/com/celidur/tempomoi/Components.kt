@@ -54,7 +54,7 @@ fun EmptyState(icon: Int, title: String, text: String, modifier: Modifier = Modi
     ) {
         Icon(painterResource(icon), null, Modifier.size(48.dp), MaterialTheme.colorScheme.outline)
         Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        Text(
+        if (text.isNotEmpty()) Text(
             text,
             Modifier.widthIn(max = 320.dp).padding(bottom = 16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,

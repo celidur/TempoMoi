@@ -4,12 +4,12 @@
 //! annuler revient à retirer la ligne.
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
-use rusqlite::{Connection, OptionalExtension, params, types::FromSql};
+use rusqlite::{Connection, params};
 
 use crate::{
     Error, Result, Store,
     reminders::clock,
-    store::{changed, new_id, now, required},
+    store::{changed, new_id, now, put, required},
 };
 
 const TASK_POINTS: i64 = 10;
@@ -85,9 +85,7 @@ impl Store {
     }
 
     pub fn set_game_settings(&mut self, settings: GameSettings, time_zone: &str, now_millis: i64) -> Result<()> {
-        if !(1..=MAX_GOAL).contains(&settings.goal) {
-            return Err(Error::InvalidGame);
-        }
+        valid_goal(settings.goal)?;
         // Les jours passés se jouent avec les règles d'avant.
         self.settle(time_zone, now_millis)?;
         let (tz, now) = clock(time_zone, now_millis)?;
@@ -347,14 +345,6 @@ impl Store {
             .query_row([], |r| Ok(Bite { days: r.get(0)?, points: r.get(1)? }))?;
         Ok((bite.days > 0).then_some(bite))
     }
-
-    fn setting<T: FromSql>(&self, key: &str) -> Result<Option<T>> {
-        Ok(self
-            .conn
-            .prepare_cached("SELECT value FROM settings WHERE key = ?1")?
-            .query_row([key], |r| r.get(0))
-            .optional()?)
-    }
 }
 
 /// À appeler juste après avoir coché l'élément à l'instant `at`.
@@ -401,7 +391,11 @@ fn goal(settings: &GameSettings, study: bool) -> u32 {
     settings.goal + if study { STUDY_TASKS } else { 0 }
 }
 
-fn valid_cost(cost: u32) -> Result<u32> {
+pub(crate) fn valid_goal(goal: u32) -> Result<u32> {
+    if (1..=MAX_GOAL).contains(&goal) { Ok(goal) } else { Err(Error::InvalidGame) }
+}
+
+pub(crate) fn valid_cost(cost: u32) -> Result<u32> {
     if (1..=MAX_COST).contains(&cost) { Ok(cost) } else { Err(Error::InvalidGame) }
 }
 
@@ -412,13 +406,4 @@ fn insert_reward(conn: &Connection, name: &str, cost: u32) -> Result<String> {
         params![id, name, cost, now()],
     )?;
     Ok(id)
-}
-
-fn put(conn: &Connection, key: &str, value: impl rusqlite::ToSql) -> Result<()> {
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, ?2)
-         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        params![key, value],
-    )?;
-    Ok(())
 }

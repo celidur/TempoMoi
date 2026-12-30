@@ -30,7 +30,7 @@ struct TodayView: View {
                 } description: {
                     Text("Vos rappels et vos routines du jour s’afficheront ici.")
                 } actions: {
-                    Button("Voir mes listes") { model.tab = .lists }.buttonStyle(.borderedProminent)
+                    ProminentButton(title: "Voir mes listes") { model.tab = .lists }
                 }
             } else {
                 sections(today)
@@ -94,7 +94,7 @@ struct TodayView: View {
                             model.open(alert.listId)
                         } content: {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(alert.date.formatted(date: .omitted, time: .shortened))
+                                Text(alert.date.timeText)
                                     .fontWeight(.medium)
                                     .monospacedDigit()
                                 AlertTitle(alert: alert)
@@ -185,6 +185,19 @@ private struct OpenRow<Content: View>: View {
     }
 }
 
+/// Bouton plein. En sombre, la couleur d'accent est claire : le texte y devient noir.
+struct ProminentButton: View {
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).foregroundStyle(Color(.systemBackground))
+        }
+        .buttonStyle(.borderedProminent)
+    }
+}
+
 struct LoadFailedView: View {
     let model: AppModel
 
@@ -205,11 +218,14 @@ struct SettingsEditor: View {
 
     init(model: AppModel) {
         self.model = model
-        let midnight = Calendar.current.startOfDay(for: .now)
-        let (hour, minute) = (model.dayStart / 60, model.dayStart % 60)
-        let time = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: midnight)
-        _dayStart = State(initialValue: time ?? midnight)
+        _dayStart = State(initialValue: Self.time(model.dayStart))
         _game = State(initialValue: model.game?.settings)
+    }
+
+    private static func time(_ minutes: Int) -> Date {
+        let midnight = Calendar.current.startOfDay(for: .now)
+        return Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: midnight)
+            ?? midnight
     }
 
     var body: some View {
@@ -222,7 +238,16 @@ struct SettingsEditor: View {
             } footer: {
                 Text("Les routines se remettent à zéro à cette heure.")
             }
+            Section {
+                Picker("Thème", selection: Binding(get: { model.theme }, set: { model.setTheme($0) })) {
+                    ForEach(Theme.allCases, id: \.self) { Text($0.label) }
+                }
+            }
             if let settings = Binding($game) { GameSettingsSection(settings: settings) }
+            BackupSection(model: model)
         }
+        // Un import peut changer ces réglages : « Enregistrer » ne doit pas remettre les anciens.
+        .onChange(of: model.dayStart) { _, minutes in dayStart = Self.time(minutes) }
+        .onChange(of: model.game?.settings) { _, settings in game = settings }
     }
 }

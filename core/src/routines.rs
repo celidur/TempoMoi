@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, params};
 use crate::{
     Alert, Error, ListKind, ListSummary, Repeat, Result, Store,
     reminders::{clock, parse_stored, read_repeat},
-    store::{new_id, now, required},
+    store::{new_id, now, put, required},
 };
 
 const DEFAULT_DAY_START: u32 = 4 * 60;
@@ -44,24 +44,14 @@ pub(crate) struct Resets {
 impl Store {
     /// Heure du début de journée, en minutes après minuit. 4 h par défaut.
     pub fn day_start(&self) -> Result<u32> {
-        let saved = self
-            .conn
-            .prepare_cached("SELECT value FROM settings WHERE key = 'day_start'")?
-            .query_row([], |r| r.get(0))
-            .optional()?;
-        Ok(saved.unwrap_or(DEFAULT_DAY_START))
+        Ok(self.setting("day_start")?.unwrap_or(DEFAULT_DAY_START))
     }
 
     pub fn set_day_start(&mut self, minutes: u32) -> Result<()> {
         if minutes >= 24 * 60 {
             return Err(Error::InvalidReminder);
         }
-        self.conn.execute(
-            "INSERT INTO settings (key, value) VALUES ('day_start', ?1)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            [minutes],
-        )?;
-        Ok(())
+        put(&self.conn, "day_start", minutes)
     }
 
     /// Crée une liste simple avec les mêmes éléments, tous à faire. Les rappels ne sont pas copiés.
@@ -151,8 +141,7 @@ impl Store {
         let (tz, now) = clock(time_zone, now_millis)?;
         let day = self.day(&tz, now)?;
         let end = tz.to_timestamp(day.end).map_err(|_| Error::InvalidReminder)?.as_millisecond();
-        let mut upcoming = self.upcoming_alerts(time_zone, now_millis, 200)?;
-        upcoming.retain(|alert| alert.at_millis < end);
+        let upcoming = self.alerts(None, time_zone, now_millis, 2, end)?;
 
         let mut routines = Vec::new();
         for list in self.routines()? {

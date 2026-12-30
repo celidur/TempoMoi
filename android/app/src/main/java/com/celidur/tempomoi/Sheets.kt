@@ -182,7 +182,7 @@ fun ItemSheet(
             minLines = 2,
         )
         if (canRemind) OutlinedButton(onReminder, Modifier.fillMaxWidth()) {
-            Icon(painterResource(R.drawable.ic_bell), null, Modifier.size(18.dp))
+            Icon(painterResource(due?.icon ?: R.drawable.ic_bell), null, Modifier.size(18.dp))
             Text(
                 due?.let { dueText(it) } ?: stringResource(R.string.add_reminder),
                 Modifier.padding(start = 8.dp),

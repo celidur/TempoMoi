@@ -13,6 +13,38 @@
     <string name="settings">Réglages</string>
     <string name="day_start">Début de journée</string>
     <string name="day_start_text">Les routines se remettent à zéro à cette heure.</string>
+    <string name="theme">Thème</string>
+    <string name="theme_system">Système</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="backup">Sauvegarde</string>
+    <string name="export_data">Exporter mes données</string>
+    <string name="export_text">Le fichier n’est pas chiffré : gardez-le dans un endroit sûr.</string>
+    <string name="exported">Vos données sont enregistrées dans le fichier.</string>
+    <string name="import_file">Importer un fichier</string>
+    <string name="import_nothing">Tout était déjà à jour.</string>
+    <string name="import_game">Votre partie a été reprise.</string>
+    <plurals name="count_lists">
+        <item quantity="one">%d liste</item>
+        <item quantity="many">%d listes</item>
+        <item quantity="other">%d listes</item>
+    </plurals>
+    <plurals name="count_items">
+        <item quantity="one">%d élément</item>
+        <item quantity="many">%d éléments</item>
+        <item quantity="other">%d éléments</item>
+    </plurals>
+    <plurals name="count_reminders">
+        <item quantity="one">%d rappel</item>
+        <item quantity="many">%d rappels</item>
+        <item quantity="other">%d rappels</item>
+    </plurals>
+    <string name="imported">Ajouté ou mis à jour : %1$s.</string>
+    <string name="error_invalid_backup">Ce fichier n’est pas une sauvegarde TempoMoi.</string>
+    <string name="error_newer_backup">Mettez d’abord l’app à jour : ce fichier vient d’une version plus récente.</string>
+    <string name="error_large_backup">Ce fichier dépasse 20 Mo : ce n’est pas une sauvegarde TempoMoi.</string>
+    <string name="error_file">Impossible de lire ou d’écrire ce fichier.</string>
+    <string name="error_no_picker">Ce téléphone n’a pas d’app pour choisir un fichier.</string>
     <string name="use_template">Utiliser ce modèle</string>
     <string name="create_copy">Créer la liste</string>
     <plurals name="template_items">
@@ -83,6 +115,14 @@
     <string name="tomorrow">Demain</string>
     <string name="alert_text">C’est l’heure</string>
     <string name="alert_done">Fait</string>
+    <string name="alert_stop">Arrêter</string>
+    <string name="alarm">Alarme</string>
+    <string name="alarms">Alarmes</string>
+    <string name="alarms_fallback">Alarmes, en secours</string>
+    <string name="alarm_text">Sonne même en silencieux.</string>
+    <string name="alarm_off">Sans autorisation, cette alarme sera une simple notification.</string>
+    <string name="alarm_title">Autoriser les alarmes ?</string>
+    <string name="alarm_permission_text">Autorisez « Alarmes et rappels » dans les réglages. Sinon, vos alarmes seront de simples notifications.</string>
     <string name="alert_later">Plus tard</string>
     <string name="notifications_off">Les notifications sont bloquées : ce rappel ne s’affichera pas.</string>
     <string name="reminder_saved_silent">Rappel enregistré, mais les notifications sont bloquées.</string>

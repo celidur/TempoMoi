@@ -37,6 +37,14 @@ enum Sheet: Identifiable {
     }
 }
 
+/// Réponse aux demandes d'autorisation, au moment d'enregistrer un rappel.
+enum AlertPermission {
+    case allowed
+    /// L'alarme sera une simple notification.
+    case alarmsRefused
+    case refused
+}
+
 enum HomeTab {
     case today, lists, game
 }
@@ -45,10 +53,13 @@ enum HomeTab {
 final class AppModel {
     private(set) var lists: [ListSummary]?
     private(set) var detail: ListDetail?
-    private(set) var nextAlerts: [ReminderTarget: Date] = [:]
+    private(set) var nextAlerts: [ReminderTarget: Alert] = [:]
     private(set) var today: Today?
     /// En minutes après minuit.
     private(set) var dayStart = 0
+    private(set) var theme = Theme.saved {
+        didSet { if theme != oldValue { Theme.saved = theme } }
+    }
     private(set) var game: Game?
     private(set) var rewards: [Reward] = []
     /// Listes qui comptent en entier dans le jeu.
@@ -133,6 +144,33 @@ final class AppModel {
         } then: {
             self.sheet = nil
         }
+    }
+
+    @discardableResult
+    func setTheme(_ theme: Theme) -> Task<Void?, Never> {
+        self.theme = theme
+        return perform { try $0.setTheme(theme: theme) }
+    }
+
+    @discardableResult
+    func exportBackup() -> Task<String?, Never> {
+        perform { try $0.exportBackup() }
+    }
+
+    /// Renvoie le résultat à afficher, ou `nil` après une erreur.
+    func importBackup(from url: URL) async -> String? {
+        guard let summary = await perform({ try $0.importBackup(text: BackupFile.read(url)) }).value else { return nil }
+        guard summary.reminders > 0, await !allowImportedAlerts() else { return summary.message }
+        let warning = String(localized: "Les notifications sont désactivées : les rappels ne sonneront pas.")
+        return summary.message + "\n" + warning
+    }
+
+    private func allowImportedAlerts() async -> Bool {
+        let alerts = nextAlerts.values
+        var allowed = true
+        if alerts.contains(where: \.alarm) { allowed = await allowAlerts(alarm: true) != .refused }
+        if alerts.contains(where: { !$0.alarm }) { allowed = await allowAlerts() == .allowed }
+        return allowed
     }
 
     // MARK: Listes
@@ -310,9 +348,11 @@ final class AppModel {
 
     @discardableResult
     func setReminder(_ draft: ReminderDraft, for target: ReminderTarget) -> Task<Reminder?, Never> {
-        let (startsAt, rule) = (draft.startsAt, draft.repeat)
+        let (startsAt, rule, alarm) = (draft.startsAt, draft.repeat, draft.alarm)
         return perform {
-            try $0.setReminder(listId: target.listID, itemId: target.itemID, startsAt: startsAt, repeat: rule)
+            try $0.setReminder(
+                listId: target.listID, itemId: target.itemID, startsAt: startsAt, repeat: rule, alarm: alarm
+            )
         }
     }
 
@@ -322,11 +362,14 @@ final class AppModel {
     }
 
     /// Le système ne garde aucune alerte sans autorisation : on les reprogramme une fois accordée.
-    func allowAlerts() async -> Bool {
-        guard await alertCenter.requestAuthorization() else { return false }
-        load()
-        return true
+    func allowAlerts(alarm: Bool = false) async -> AlertPermission {
+        defer { load() }
+        if alarm, alertCenter.offersAlarms, await alertCenter.requestAlarms() { return .allowed }
+        guard await alertCenter.requestAuthorization() else { return .refused }
+        return alarm && alertCenter.offersAlarms ? .alarmsRefused : .allowed
     }
+
+    var offersAlarms: Bool { alertCenter.offersAlarms }
 
     /// Se termine quand les alertes sont reprogrammées : l'app peut être suspendue juste après.
     func handle(_ action: AlertAction) async {
@@ -370,11 +413,11 @@ final class AppModel {
         }
     }
 
-    private func schedule(_ alerts: [Alert]) {
+    private func schedule(_ alerts: [Alert], late: [Alert]) {
         let previous = scheduling
         scheduling = Task { [alertCenter] in
             await previous?.value
-            await alertCenter.replacePending(with: alerts)
+            await alertCenter.replacePending(with: alerts, late: late)
         }
     }
 
@@ -415,7 +458,7 @@ final class AppModel {
                 }
                 if current == revision {
                     show(snapshot)
-                    schedule(snapshot.alerts)
+                    schedule(snapshot.alerts, late: snapshot.today.late)
                     refreshLater(snapshot, now: now)
                 }
                 let value = try result.get()
@@ -436,6 +479,7 @@ final class AppModel {
             if nextAlerts != snapshot.nextAlerts { nextAlerts = snapshot.nextAlerts }
             if today != snapshot.today { today = snapshot.today }
             dayStart = snapshot.dayStart
+            if theme != snapshot.theme { theme = snapshot.theme }
             if game != snapshot.game { game = snapshot.game }
             if rewards != snapshot.rewards { rewards = snapshot.rewards }
             if inGame != snapshot.inGame { inGame = snapshot.inGame }
@@ -464,6 +508,9 @@ final class AppModel {
         case StoreError.InvalidReminder: String(localized: "Cette date ou cette répétition n’est pas valide.")
         case StoreError.InvalidGame: String(localized: "Cette action n’est plus possible dans le jeu.")
         case StoreError.NotEnoughPoints: String(localized: "Il vous manque des points.")
+        case StoreError.InvalidBackup: String(localized: "Ce fichier n’est pas une sauvegarde TempoMoi.")
+        case StoreError.NewerBackup:
+            String(localized: "Mettez d’abord l’app à jour : ce fichier vient d’une version plus récente.")
         case StoreError.Database(let reason): String(localized: "Problème de base de données : \(reason)")
         default: error.localizedDescription
         }
@@ -474,9 +521,10 @@ private struct Snapshot: Sendable {
     let lists: [ListSummary]
     let detail: ListDetail?
     let alerts: [Alert]
-    let nextAlerts: [ReminderTarget: Date]
+    let nextAlerts: [ReminderTarget: Alert]
     let today: Today
     let dayStart: Int
+    let theme: Theme
     let game: Game
     let rewards: [Reward]
     let inGame: Set<String>
@@ -489,11 +537,13 @@ private struct Snapshot: Sendable {
         alerts = try store.upcomingAlerts(timeZone: zone, nowMillis: now, limit: SystemAlertCenter.limit)
         let next = try lists.flatMap { try store.nextAlerts(listId: $0.id, timeZone: zone, nowMillis: now) }
         nextAlerts = Dictionary(
-            next.map { (ReminderTarget(listID: $0.listId, itemID: $0.itemId), $0.date) },
-            uniquingKeysWith: min
+            next.map { (ReminderTarget(listID: $0.listId, itemID: $0.itemId), $0) },
+            // Triées par date dans chaque liste.
+            uniquingKeysWith: { first, _ in first }
         )
         today = try store.today(timeZone: zone, nowMillis: now)
         dayStart = Int(try store.dayStart())
+        theme = try store.theme()
         game = try store.game(timeZone: zone, nowMillis: now)
         rewards = try store.rewards()
         inGame = Set(try lists.map(\.id).filter { try store.listInGame(listId: $0) })

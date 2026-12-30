@@ -66,6 +66,8 @@ pub struct Reminder {
     /// Première échéance en heure locale, par exemple `2027-01-04T07:00:00`.
     pub starts_at: String,
     pub repeat: Repeat,
+    /// Sonne comme un réveil, même en silencieux, au lieu d'une simple notification.
+    pub alarm: bool,
 }
 
 /// Alerte à programmer dans le système.
@@ -79,6 +81,8 @@ pub struct Alert {
     pub at_millis: i64,
     pub list_name: String,
     pub item_text: Option<String>,
+    /// Sonne comme un réveil, même en silencieux, au lieu d'une simple notification.
+    pub alarm: bool,
 }
 
 /// Ce qu'il y a à faire dans la journée en cours.
@@ -138,6 +142,24 @@ pub struct Reward {
     pub cost: u32,
 }
 
+/// Apparence de l'app. `System` suit le réglage du téléphone.
+#[derive(Debug, Clone, Copy, uniffi::Enum)]
+pub enum Theme {
+    System,
+    Light,
+    Dark,
+}
+
+/// Ce que l'import a ajouté ou modifié.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ImportSummary {
+    pub lists: u32,
+    pub items: u32,
+    pub reminders: u32,
+    /// La partie du fichier a été reprise, car ce téléphone n'en avait pas.
+    pub game: bool,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {
     #[error("élément introuvable")]
@@ -150,6 +172,10 @@ pub enum StoreError {
     InvalidGame,
     #[error("pas assez de points")]
     NotEnoughPoints,
+    #[error("ce fichier n'est pas une sauvegarde valide")]
+    InvalidBackup,
+    #[error("ce fichier vient d'une version plus récente de l'app")]
+    NewerBackup,
     #[error("base de données : {reason}")]
     Database { reason: String },
 }
@@ -245,14 +271,16 @@ impl Store {
     }
 
     /// Pose ou remplace le rappel d'une liste ou d'un élément. `starts_at` est en heure locale.
+    #[uniffi::method(default(alarm = false))]
     pub fn set_reminder(
         &self,
         list_id: String,
         item_id: Option<String>,
         starts_at: String,
         repeat: Repeat,
+        alarm: bool,
     ) -> Result<Reminder> {
-        Ok(self.lock().set_reminder(&list_id, item_id.as_deref(), &starts_at, repeat.into())?.into())
+        Ok(self.lock().set_reminder(&list_id, item_id.as_deref(), &starts_at, repeat.into(), alarm)?.into())
     }
 
     pub fn remove_reminder(&self, id: String) -> Result<()> {
@@ -308,6 +336,35 @@ impl Store {
     /// « Plus tard » : la même échéance sonnera de nouveau à `until_millis`.
     pub fn snooze_occurrence(&self, reminder_id: String, occurrence: String, until_millis: i64) -> Result<()> {
         Ok(self.lock().snooze_occurrence(&reminder_id, &occurrence, until_millis)?)
+    }
+
+    // Réglages et sauvegarde
+
+    pub fn theme(&self) -> Result<Theme> {
+        Ok(match self.lock().theme()? {
+            core::Theme::System => Theme::System,
+            core::Theme::Light => Theme::Light,
+            core::Theme::Dark => Theme::Dark,
+        })
+    }
+
+    pub fn set_theme(&self, theme: Theme) -> Result<()> {
+        Ok(self.lock().set_theme(match theme {
+            Theme::System => core::Theme::System,
+            Theme::Light => core::Theme::Light,
+            Theme::Dark => core::Theme::Dark,
+        })?)
+    }
+
+    /// Toutes les données en JSON, sans ce qui a été supprimé.
+    pub fn export_backup(&self) -> Result<String> {
+        Ok(self.lock().export_backup()?)
+    }
+
+    /// Ajoute le contenu d'un fichier exporté, sans rien supprimer. En cas d'erreur, rien n'est modifié.
+    pub fn import_backup(&self, text: String) -> Result<ImportSummary> {
+        let done = self.lock().import_backup(&text)?;
+        Ok(ImportSummary { lists: done.lists, items: done.items, reminders: done.reminders, game: done.game })
     }
 
     // Mode jeu
@@ -384,6 +441,8 @@ impl From<core::Error> for StoreError {
             core::Error::InvalidReminder => Self::InvalidReminder,
             core::Error::InvalidGame => Self::InvalidGame,
             core::Error::NotEnoughPoints => Self::NotEnoughPoints,
+            core::Error::InvalidBackup => Self::InvalidBackup,
+            core::Error::NewerBackup => Self::NewerBackup,
             core::Error::Database(e) => Self::Database { reason: e.to_string() },
         }
     }
@@ -445,7 +504,14 @@ impl From<Repeat> for core::Repeat {
 
 impl From<core::Reminder> for Reminder {
     fn from(r: core::Reminder) -> Self {
-        Self { id: r.id, list_id: r.list_id, item_id: r.item_id, starts_at: r.starts_at, repeat: r.repeat.into() }
+        Self {
+            id: r.id,
+            list_id: r.list_id,
+            item_id: r.item_id,
+            starts_at: r.starts_at,
+            repeat: r.repeat.into(),
+            alarm: r.alarm,
+        }
     }
 }
 
@@ -459,6 +525,7 @@ impl From<core::Alert> for Alert {
             at_millis: a.at_millis,
             list_name: a.list_name,
             item_text: a.item_text,
+            alarm: a.alarm,
         }
     }
 }

@@ -35,6 +35,8 @@ Icônes : `list`, `cart`, `suitcase`, `sun`, `home`, `heart`, `book`, `star`.
 
 ## Écrans
 
+Les textes vouvoient partout.
+
 1. **Listes** : icône, nom, « 2 sur 5 », ajout, modification, suppression annulable, ordre modifiable. Un état vide invite à créer une première liste.
 2. **Détail** : champ d'ajout toujours visible, qui garde le clavier ouvert après chaque ajout. Cocher, modifier (texte, quantité, note), réordonner, glisser pour supprimer avec « Annuler ». Section « Terminés » avec « Effacer ».
 3. **Édition d'une liste** : nom, type (à la création seulement), couleur, icône.
@@ -75,6 +77,28 @@ Accessible depuis l'édition d'un élément et le menu d'une liste : date, heure
 
 L'app demande l'autorisation d'envoyer des notifications au premier rappel enregistré, jamais au lancement. En cas de refus, le rappel est gardé et un message mène aux réglages. Sur Android, l'heure exacte (`SCHEDULE_EXACT_ALARM`) se demande au même moment ; sans elle, l'alerte est programmée de façon approximative et l'écran le dit.
 
+### Alarmes
+
+Chaque rappel est une notification ou une alarme (`alarm`, faux par défaut). L'écran de rappel propose un interrupteur « Alarme », avec la phrase « Sonne même en silencieux. » Une ligne avec une alarme montre un réveil au lieu d'une cloche.
+
+- Une alarme sonne en continu jusqu'à une réponse, pendant 10 minutes au plus.
+- **Arrêter** coupe le son sans rien cocher : le rappel reste « En retard » dans « Aujourd'hui ». Un geste fait à moitié endormi ne doit pas valider une tâche.
+- **Plus tard** reporte de 30 minutes, et sonne de nouveau comme une alarme. **Fait** est proposé là où le système laisse la place à un troisième bouton.
+- Une alerte n'est jamais montrée deux fois, en alarme et en notification.
+- Cocher l'élément, supprimer ou changer le rappel, ou répondre dans l'app coupe l'alarme en cours.
+- L'autorisation se demande au premier rappel enregistré avec « Alarme ». Refusée, le rappel reste et devient une notification, et l'écran le dit.
+- Une alarme échue depuis plus de 10 minutes (téléphone éteint) devient une notification ordinaire.
+
+**iOS** : AlarmKit à partir d'iOS 26, avec `NSAlarmKitUsageDescription`. Avant iOS 26, l'interrupteur est masqué et une alarme reçue d'ailleurs est une notification. Si le système refuse une alarme de plus (`maximumLimitReached`), les plus lointaines attendent la prochaine reprogrammation, sous forme de notification. L'écran d'alarme a deux boutons, Arrêter et Plus tard. Trois règles ci-dessus changent, car l'app ne tourne pas quand l'alarme sonne :
+
+- pas de limite de 10 minutes : l'alarme sonne jusqu'à une réponse, ou jusqu'à ce que le système la coupe ;
+- pas de conversion en notification après un téléphone éteint : le rappel est « En retard » à l'ouverture de l'app ;
+- une alarme garde un instant fixe : après un changement de fuseau, elle est recalée à l'ouverture de l'app.
+
+**Android** : l'heure est posée avec `setAlarmClock`. Un service au premier plan de type `systemExempted`, permis aux apps autorisées à l'heure exacte, répète la sonnerie d'alarme du téléphone en `USAGE_ALARM` et vibre. Une notification insistante ne suffit pas : le son d'un autre message pourrait couper le sien. Deux alarmes à la même minute partagent une sonnerie, qui s'arrête avec la dernière réponse. Balayer ou toucher l'alarme l'arrête aussi. Après 10 minutes sans réponse, une notification silencieuse la remplace, avec Fait et Plus tard. Si le service est refusé, une notification insistante prend le relais ; elle disparaît après 10 minutes.
+
+Pas de `USE_FULL_SCREEN_INTENT` : Google Play ne l'accorde d'office qu'aux réveils et aux apps d'appel. Pour la publication, Google Play demande de déclarer chaque autorisation de service au premier plan. Le type `systemExempted` est exempté de ses critères habituels, mais il faut prévoir, si la Play Console le demande pour `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` : l'usage (faire sonner l'alarme choisie par la personne, jusqu'à sa réponse ou 10 minutes), l'effet d'une interruption (alarme manquée) et une vidéo de l'alarme.
+
 ## Modèles, routines et Aujourd'hui
 
 ### Remise à zéro
@@ -102,7 +126,18 @@ Si tout est vide : « Rien de prévu aujourd'hui », avec un accès aux listes.
 
 ### Réglages
 
-Accessible depuis « Aujourd'hui » : heure du début de journée (`day_start`, `set_day_start`), avec la phrase « Les routines se remettent à zéro à cette heure. » Reprogrammer les alertes après un changement. Thème, export et import arrivent à l'étape 5.
+Accessible depuis « Aujourd'hui » : heure du début de journée (`day_start`, `set_day_start`), avec la phrase « Les routines se remettent à zéro à cette heure. » Reprogrammer les alertes après un changement.
+
+**Thème** (`theme`, `set_theme`) : « Système », « Clair » ou « Sombre ». Il s'applique tout de suite, et dès le premier affichage au lancement, sans éclair de l'autre thème.
+
+**Sauvegarde** : deux boutons.
+
+- « Exporter mes données » écrit `export_backup` dans `TempoMoi-2026-12-30.json` (date du jour), puis ouvre l'enregistrement ou le partage du système. Dessous : « Le fichier n'est pas chiffré : gardez-le dans un endroit sûr. »
+- « Importer un fichier » ouvre le sélecteur de fichiers du système, puis appelle `import_backup`. L'app refuse un fichier de plus de 20 Mo avant de le lire.
+- L'import ajoute sans rien supprimer. Une liste absente ou supprimée revient comme dans le fichier. Dans une liste toujours présente, la version la plus récente de chaque élément gagne. Les réglages et la partie en cours du téléphone sont gardés s'ils existent.
+- Le résultat s'affiche avec `ImportSummary` : « Ajouté ou mis à jour : 3 listes, 25 éléments et 2 rappels. », ou « Tout était déjà à jour. » Si `game`, ajouter « Votre partie a été reprise. »
+- Erreurs : `InvalidBackup` « Ce fichier n'est pas une sauvegarde TempoMoi. », `NewerBackup` « Mettez d'abord l'app à jour : ce fichier vient d'une version plus récente. »
+- Après un import : `reset_routines`, relecture, alertes reprogrammées, thème appliqué. Les alertes déjà passées au moment de l'import ne sonnent pas ; elles apparaissent dans « En retard ». S'il y a des rappels et que les notifications ne sont pas encore autorisées, l'app les demande.
 
 ## Mode jeu
 

@@ -33,8 +33,7 @@ struct ListsView: View {
                 } description: {
                     Text("Courses, valise, routine du matin : commencez par une première liste.")
                 } actions: {
-                    Button("Créer une liste") { model.sheet = .newList }
-                        .buttonStyle(.borderedProminent)
+                    ProminentButton(title: "Créer une liste") { model.sheet = .newList }
                 }
             } else {
                 List(selection: $model.selection) {
@@ -57,7 +56,7 @@ struct ListsView: View {
 
 private struct ListRow: View {
     let list: ListSummary
-    let reminder: Date?
+    let reminder: Alert?
 
     var body: some View {
         NavigationLink(value: list.id) {
@@ -69,7 +68,7 @@ private struct ListRow: View {
 /// Icône, nom et progression d'une liste.
 struct ListLabel: View {
     let list: ListSummary
-    let reminder: Date?
+    let reminder: Alert?
     /// Pour une routine terminée.
     var muted = false
     @ScaledMetric private var iconSize = 36
@@ -95,7 +94,7 @@ struct ListLabel: View {
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                if let reminder { ReminderLabel(date: reminder) }
+                if let reminder { ReminderLabel(alert: reminder) }
             }
         }
         .padding(.vertical, 2)

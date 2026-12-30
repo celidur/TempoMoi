@@ -10,7 +10,12 @@ final class FakeAlertCenter: AlertCenter {
     private(set) var removed: [String] = []
     var allowed = true
 
-    func replacePending(with alerts: [Alert]) async { pending = alerts }
+    private(set) var late: [Alert] = []
+    var offersAlarms = true
+    var alarmsAllowed = true
+
+    func replacePending(with alerts: [Alert], late: [Alert]) async { (pending, self.late) = (alerts, late) }
+    func requestAlarms() async -> Bool { alarmsAllowed }
     func removeDelivered(_ identifier: String) { removed.append(identifier) }
     func requestAuthorization() async -> Bool { allowed }
 }
@@ -34,7 +39,7 @@ struct ReminderTests {
         await remind(target)
         #expect(center.pending.map(\.date) == [tomorrow])
         #expect(center.pending.first?.itemText == "Lait")
-        #expect(model.nextAlerts == [target: tomorrow])
+        #expect(model.nextAlerts.mapValues(\.date) == [target: tomorrow])
 
         let id = try #require(await model.reminder(for: target)?.id)
         await model.removeReminder(id: id).value
@@ -48,7 +53,7 @@ struct ReminderTests {
         await remind(target, rule: .daily)
         #expect(center.pending.count == Int(SystemAlertCenter.limit))
         #expect(Set(center.pending.map(\.request.identifier)).count == center.pending.count)
-        #expect(model.nextAlerts == [target: tomorrow])
+        #expect(model.nextAlerts.mapValues(\.date) == [target: tomorrow])
     }
 
     @Test func doneChecksTheItem() async throws {
@@ -110,7 +115,7 @@ struct ReminderTests {
         center.allowed = false
         let target = try await makeItem()
         await remind(target)
-        #expect(await model.allowAlerts() == false)
+        #expect(await model.allowAlerts() == .refused)
         #expect(await model.reminder(for: target) != nil)
     }
 
@@ -119,6 +124,7 @@ struct ReminderTests {
         for rule in ReminderDraft.Rule.allCases {
             var draft = ReminderDraft(date: tomorrow)
             draft.rule = rule
+            draft.alarm = rule == .daily
             if rule == .everyDays { draft.every = 3 }
             if rule == .weekdays { draft.days = [7, 1, 3] }
             _ = await model.setReminder(draft, for: target).value
@@ -157,6 +163,49 @@ struct ReminderTests {
         #expect(list.body == "C’est l’heure")
     }
 
+    @Test func anAlarmStaysAnAlarmWhenSnoozed() async throws {
+        let target = try await makeItem()
+        await remind(target, alarm: true)
+        let alert = try #require(center.pending.first)
+        #expect(alert.alarm)
+        #expect(model.nextAlerts[target]?.reminderLabel.hasPrefix("Alarme") == true)
+        await model.handle(.snooze(reminderID: alert.reminderId, occurrence: alert.occurrence))
+        let snoozed = try #require(center.pending.first)
+        #expect(snoozed.alarm)
+        #expect(snoozed.identifier == alert.identifier)
+        #expect(snoozed.alarmID != alert.alarmID, "l'heure change, donc l'alarme aussi")
+        #expect(snoozed.alarmID == snoozed.alarmID)
+    }
+
+    @Test func aRingingAlarmIsKnownUntilItIsAnswered() async throws {
+        await remind(try await makeItem(), alarm: true)
+        let alert = try #require(center.pending.first)
+        let after = alert.date.addingTimeInterval(1)
+        model.clock = { after }
+        // Le cœur ignore une échéance antérieure à la création du rappel, pas celle-ci.
+        await model.load().value
+        await model.scheduling?.value
+        #expect(center.late.map(\.alarmID) == [alert.alarmID])
+        await model.toggle(try #require(model.detail?.items.first)).value
+        await model.scheduling?.value
+        #expect(center.late.isEmpty)
+    }
+
+    @Test func asksOnlyForWhatTheReminderNeeds() async {
+        center.allowed = false
+        #expect(await model.allowAlerts(alarm: true) == .allowed)
+        center.alarmsAllowed = false
+        #expect(await model.allowAlerts(alarm: true) == .refused)
+        center.allowed = true
+        #expect(await model.allowAlerts(alarm: true) == .alarmsRefused)
+        center.offersAlarms = false
+        #expect(await model.allowAlerts(alarm: true) == .allowed)
+    }
+
+    @Test func writesTimesTheSameWayEverywhere() {
+        #expect(tomorrow.reminderText.hasSuffix(tomorrow.timeText))
+    }
+
     // MARK: Outils
 
     private func makeItem() async throws -> ReminderTarget {
@@ -165,8 +214,9 @@ struct ReminderTests {
         return ReminderTarget(listID: list.id, itemID: item.id)
     }
 
-    private func remind(_ target: ReminderTarget, rule: ReminderDraft.Rule = .never) async {
+    private func remind(_ target: ReminderTarget, rule: ReminderDraft.Rule = .never, alarm: Bool = false) async {
         var draft = ReminderDraft(date: tomorrow)
+        draft.alarm = alarm
         draft.rule = rule
         #expect(await model.setReminder(draft, for: target).value != nil)
         await model.scheduling?.value

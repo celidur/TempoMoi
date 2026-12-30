@@ -1,5 +1,6 @@
 package com.celidur.tempomoi
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.ViewTreeObserver
@@ -40,10 +41,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model: AppViewModel by viewModels { AppViewModel.Factory }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        (base.applicationContext as TempoMoiApp).appearance.override()?.let(::applyOverrideConfiguration)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -52,6 +59,9 @@ class MainActivity : ComponentActivity() {
         setContent { TempoMoiTheme { App(model) } }
         keepSplashUntilLoaded()
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.whileVisible() } }
+        if (!Appearance.followedBySystem) lifecycleScope.launch {
+            (application as TempoMoiApp).appearance.theme.drop(1).collect { recreate() }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -63,6 +73,10 @@ class MainActivity : ComponentActivity() {
     private fun openFrom(intent: Intent) {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         intent.getStringExtra(LIST_ID)?.let(model::open)
+        val reminderId = intent.getStringExtra(AlertReceiver.REMINDER_ID) ?: return
+        val occurrence = intent.getStringExtra(AlertReceiver.OCCURRENCE) ?: return
+        // Android ne retire pas lui-même la notification d'un service.
+        (application as TempoMoiApp).reminders.dismiss(reminderId, occurrence)
     }
 
     private fun keepSplashUntilLoaded() {
@@ -109,6 +123,7 @@ fun App(model: AppViewModel) {
     }
 
     AlertPermissions(state.permissionStep, model)
+    state.backupResult?.let { BackupDialog(it, model::endBackup) }
 
     BackHandler(enabled = state.openId != null || state.tab != Tab.TODAY) {
         if (state.openId != null) model.close() else model.show(Tab.TODAY)

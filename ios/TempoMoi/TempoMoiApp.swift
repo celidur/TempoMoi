@@ -18,6 +18,7 @@ struct TempoMoiApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model)
+                .background(WindowTheme(theme: model.theme))
         }
     }
 

@@ -11,9 +11,9 @@ struct UndoBanner: View {
             HStack {
                 Text(undo.message).lineLimit(2)
                 Spacer()
-                Button("Annuler") { model.undoLast() }
-                    .fontWeight(.semibold)
-                    .frame(minHeight: 44)
+                Button { model.undoLast() } label: {
+                    Text("Annuler").fontWeight(.semibold).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                }
             }
             .font(.subheadline)
             .padding(.horizontal)

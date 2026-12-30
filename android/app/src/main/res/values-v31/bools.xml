@@ -1,0 +1,3 @@
+<resources>
+    <bool name="skip_preview">false</bool>
+</resources>

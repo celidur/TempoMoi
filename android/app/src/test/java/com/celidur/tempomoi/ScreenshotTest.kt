@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -49,7 +50,14 @@ class ScreenshotTest {
     @Config(qualifiers = "fr-w393dp-h852dp-xxhdpi", fontScale = 2f)
     fun largeText() = screens("large")
 
+    private val problems = mutableSetOf<String>()
+
     private fun screens(name: String) {
+        visit(name)
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    private fun visit(name: String) {
         save("empty-today-$name", "Rien de prévu aujourd’hui")
         ui.onNode(hasText("Listes") and isSelectable()).performClick()
         save("empty-$name", "Aucune liste")
@@ -60,7 +68,7 @@ class ScreenshotTest {
                 val bread = addItem(shopping.id, "Pain", null)
                 updateItem(bread.id, "Pain", null, "Complet, tranché si possible")
                 val tomorrow = LocalDate.now().plusDays(1)
-                setReminder(shopping.id, null, tomorrow.atTime(18, 0).toString(), Repeat.Never)
+                setReminder(shopping.id, null, tomorrow.atTime(18, 0).toString(), Repeat.Never, alarm = true)
                 setReminder(shopping.id, bread.id, tomorrow.atTime(7, 30).toString(), Repeat.Weekdays(byteArrayOf(1, 3, 5)))
                 addItem(shopping.id, "Yaourts nature", "8")
                 addItem(shopping.id, "Liquide vaisselle", null)
@@ -116,6 +124,8 @@ class ScreenshotTest {
         save("today-$name", "Routines")
         ui.onNodeWithContentDescription("Réglages").performClick()
         save("settings-$name", "Début de journée")
+        ui.onNodeWithText("Importer un fichier").performScrollTo()
+        save("settings-bottom-$name", "Importer un fichier")
         ui.runOnUiThread {
             val model = ViewModelProvider(ui.activity)[AppViewModel::class.java]
             model.open(model.state.value.lists!!.single { it.name == "Valise week-end" }.id)
@@ -156,9 +166,11 @@ class ScreenshotTest {
         ui.waitForIdle()
         val node = ui.onNode(isRoot() and hasAnyDescendant(hasText(awaited))).fetchSemanticsNode()
         // captureToImage ne sait pas viser la fenêtre des feuilles de saisie.
+        val unmerged = ui.onNode(isRoot() and hasAnyDescendant(hasText(awaited)), useUnmergedTree = true).fetchSemanticsNode()
         val view = (node.root as ViewRootForTest).view.rootView
         val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         ui.runOnUiThread { view.draw(Canvas(image)) }
+        problems += accessibilityProblems(node, unmerged, image, ui.density).map { "$name : $it" }
         val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

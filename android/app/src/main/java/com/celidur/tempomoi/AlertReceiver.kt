@@ -22,6 +22,8 @@ class AlertReceiver : BroadcastReceiver() {
                     else when (intent.action) {
                         COMPLETE -> app.reminders.complete(this, reminderId, occurrence)
                         SNOOZE -> app.reminders.snooze(this, reminderId, occurrence)
+                        // Coupe le son sans rien cocher : le rappel reste en retard.
+                        STOP -> app.reminders.dismiss(reminderId, occurrence)
                     }
                 }
                 app.reminders.notifyChanged()
@@ -35,6 +37,7 @@ class AlertReceiver : BroadcastReceiver() {
         const val ALARM = "com.celidur.tempomoi.ALARM"
         const val COMPLETE = "com.celidur.tempomoi.COMPLETE"
         const val SNOOZE = "com.celidur.tempomoi.SNOOZE"
+        const val STOP = "com.celidur.tempomoi.STOP"
         const val REMINDER_ID = "reminderId"
         const val OCCURRENCE = "occurrence"
     }

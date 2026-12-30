@@ -11,7 +11,10 @@ import uniffi.tempomoi_ffi.Store
 
 class TempoMoiApp : Application() {
     val storage by lazy { Storage(this) }
-    val reminders by lazy { Reminders(this) }
+    val appearance by lazy { Appearance(this) }
+    val backups by lazy { BackupFiles(this) }
+    val ringer by lazy { Ringer(this) }
+    val reminders by lazy { Reminders(this, ringer) }
 
     /** Pour le travail qui survit aux écrans, comme répondre à une notification. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

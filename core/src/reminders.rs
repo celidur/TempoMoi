@@ -15,6 +15,8 @@ pub struct Reminder {
     /// Première échéance en heure locale, par exemple `2027-01-04T07:00:00`.
     pub starts_at: String,
     pub repeat: Repeat,
+    /// Sonne comme un réveil, même en silencieux, au lieu d'une simple notification.
+    pub alarm: bool,
 }
 
 /// Alerte à programmer dans le système.
@@ -28,9 +30,11 @@ pub struct Alert {
     pub at_millis: i64,
     pub list_name: String,
     pub item_text: Option<String>,
+    /// Sonne comme un réveil, même en silencieux, au lieu d'une simple notification.
+    pub alarm: bool,
 }
 
-const COLUMNS: &str = "SELECT id, list_id, item_id, starts_at, repeat FROM reminders WHERE deleted_at IS NULL";
+const COLUMNS: &str = "SELECT id, list_id, item_id, starts_at, repeat, alarm FROM reminders WHERE deleted_at IS NULL";
 
 struct Pending {
     alert: Alert,
@@ -57,6 +61,7 @@ impl Store {
         item_id: Option<&str>,
         starts_at: &str,
         repeat: Repeat,
+        alarm: bool,
     ) -> Result<Reminder> {
         self.summary(list_id)?;
         if let Some(item_id) = item_id
@@ -72,6 +77,7 @@ impl Store {
             item_id: item_id.map(Into::into),
             starts_at: starts_at.to_string(),
             repeat,
+            alarm,
         };
         let now = now();
         let tx = self.conn.transaction()?;
@@ -81,9 +87,9 @@ impl Store {
             params![list_id, item_id, now],
         )?;
         tx.execute(
-            "INSERT INTO reminders (id, list_id, item_id, starts_at, repeat, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-            params![reminder.id, list_id, item_id, reminder.starts_at, reminder.repeat.encode(), now],
+            "INSERT INTO reminders (id, list_id, item_id, starts_at, repeat, alarm, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+            params![reminder.id, list_id, item_id, reminder.starts_at, reminder.repeat.encode(), alarm, now],
         )?;
         tx.commit()?;
         Ok(reminder)
@@ -99,26 +105,27 @@ impl Store {
     /// Prochaines alertes après `now_millis`, de la plus proche à la plus lointaine.
     /// Un élément coché n'en a pas. Dans une routine, il en a de nouveau après la remise à zéro.
     pub fn upcoming_alerts(&self, time_zone: &str, now_millis: i64, limit: u32) -> Result<Vec<Alert>> {
-        let mut alerts = self.alerts(None, time_zone, now_millis, limit as usize)?;
+        let mut alerts = self.alerts(None, time_zone, now_millis, limit as usize, i64::MAX)?;
         alerts.truncate(limit as usize);
         Ok(alerts)
     }
 
     /// La prochaine alerte de chaque rappel d'une liste, éléments compris.
     pub fn next_alerts(&self, list_id: &str, time_zone: &str, now_millis: i64) -> Result<Vec<Alert>> {
-        let mut alerts = self.alerts(Some(list_id), time_zone, now_millis, 1)?;
+        let mut alerts = self.alerts(Some(list_id), time_zone, now_millis, 1, i64::MAX)?;
         let mut seen = std::collections::HashSet::new();
         alerts.retain(|alert| seen.insert(alert.reminder_id.clone()));
         Ok(alerts)
     }
 
-    /// Alertes triées par date, avec au plus `per_reminder` échéances par rappel, sans compter un report.
-    fn alerts(
+    /// Alertes avant `end_millis`, triées par date, avec au plus `per_reminder` échéances par rappel, sans compter un report.
+    pub(crate) fn alerts(
         &self,
         list_id: Option<&str>,
         time_zone: &str,
         now_millis: i64,
         per_reminder: usize,
+        end_millis: i64,
     ) -> Result<Vec<Alert>> {
         let (tz, now) = clock(time_zone, now_millis)?;
         let day = self.day(&tz, now)?;
@@ -136,7 +143,7 @@ impl Store {
                 };
                 after = after.max(Some(reset));
             } else if let Some((occurrence, at_millis)) = snooze
-                && at_millis > now_millis
+                && (now_millis + 1..end_millis).contains(&at_millis)
             {
                 alerts.push(Alert { occurrence, at_millis, ..alert.clone() });
             }
@@ -146,6 +153,9 @@ impl Store {
             {
                 after = Some(next);
                 let Ok(at) = tz.to_timestamp(next) else { break };
+                if at.as_millisecond() >= end_millis {
+                    break;
+                }
                 if at > now {
                     found += 1;
                     alerts.push(alert_at(&alert, next, at));
@@ -188,7 +198,8 @@ impl Store {
                          ELSE l.kind = 'routine' AND (
                              SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(checked_at) FROM items
                              WHERE list_id = l.id AND deleted_at IS NULL)
-                    END
+                    END,
+                    r.alarm
              FROM reminders r
              JOIN lists l ON l.id = r.list_id AND l.deleted_at IS NULL
              LEFT JOIN items i ON i.id = r.item_id
@@ -270,7 +281,7 @@ fn sort(alerts: &mut [Alert]) {
 }
 
 /// À la minute près, pour que les échéances se comparent comme du texte.
-fn parse(text: &str) -> Result<DateTime> {
+pub(crate) fn parse(text: &str) -> Result<DateTime> {
     let parsed: DateTime = text.parse().map_err(|_| Error::InvalidReminder)?;
     parsed.with().second(0).subsec_nanosecond(0).build().map_err(|_| Error::InvalidReminder)
 }
@@ -286,6 +297,7 @@ fn read_reminder(row: &Row) -> rusqlite::Result<Reminder> {
         item_id: row.get(2)?,
         starts_at: row.get(3)?,
         repeat: read_repeat(row, 4)?,
+        alarm: row.get(5)?,
     })
 }
 
@@ -303,6 +315,7 @@ fn read_pending(row: &Row) -> rusqlite::Result<Pending> {
             at_millis: 0,
             list_name: row.get(3)?,
             item_text: row.get(4)?,
+            alarm: row.get(13)?,
         },
         done: row.get(12)?,
         routine: row.get(11)?,

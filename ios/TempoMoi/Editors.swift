@@ -58,6 +58,7 @@ struct ListEditor: View {
                             .padding(5)
                             .overlay { if selected { Circle().strokeBorder(choice.color, lineWidth: 2) } }
                             .frame(width: 44, height: 44)
+                            .contentShape(.rect)
                     }
                     .accessibilityLabel(Text(choice.label))
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -76,6 +77,7 @@ struct ListEditor: View {
                             .foregroundStyle(selected ? tint : .secondary)
                             .frame(width: 44, height: 44)
                             .background(selected ? tint.opacity(0.15) : .clear, in: .rect(cornerRadius: 11))
+                            .contentShape(.rect)
                     }
                     .accessibilityLabel(Text(choice.label))
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -151,7 +153,11 @@ struct ItemEditor: View {
                         ReminderEditor(model: model, target: target)
                     } label: {
                         LabeledContent("Rappel") {
-                            if let date = model.nextAlerts[target] { Text(date.reminderText) } else { Text("Aucun") }
+                            if let next = model.nextAlerts[target] {
+                                Text(next.date.reminderText)
+                            } else {
+                                Text("Aucun")
+                            }
                         }
                     }
                 }

@@ -14,9 +14,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 
-data class AlertAccess(val notifications: Boolean, val exact: Boolean)
+data class AlertAccess(val notifications: Boolean, val exact: Boolean, val alarms: Boolean)
 
-enum class PermissionStep { NOTIFICATIONS, EXACT_ALARMS }
+enum class PermissionStep { NOTIFICATIONS, EXACT_ALARMS, ALARMS }
 
 /** Demande les autorisations après l'enregistrement d'un rappel, jamais au lancement. */
 @Composable
@@ -33,7 +33,8 @@ fun AlertPermissions(step: PermissionStep?, model: AppViewModel) {
         if (missing) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) else model.onNotificationsAnswered()
     }
 
-    if (step == PermissionStep.EXACT_ALARMS) {
+    if (step == PermissionStep.EXACT_ALARMS || step == PermissionStep.ALARMS) {
+        val alarm = step == PermissionStep.ALARMS
         val openSettings = rememberSettingsLauncher()
         AlertDialog(
             model::endPermissionStep,
@@ -44,8 +45,8 @@ fun AlertPermissions(step: PermissionStep?, model: AppViewModel) {
                 }) { Text(stringResource(R.string.open_settings)) }
             },
             dismissButton = { TextButton(model::endPermissionStep) { Text(stringResource(R.string.no_thanks)) } },
-            title = { Text(stringResource(R.string.exact_title)) },
-            text = { Text(stringResource(R.string.exact_text)) },
+            title = { Text(stringResource(if (alarm) R.string.alarm_title else R.string.exact_title)) },
+            text = { Text(stringResource(if (alarm) R.string.alarm_permission_text else R.string.exact_text)) },
         )
     }
 }
