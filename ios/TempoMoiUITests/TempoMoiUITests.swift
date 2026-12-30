@@ -254,7 +254,7 @@ final class TempoMoiUITests: XCTestCase {
         // Juste après un audit, le simulateur met parfois plus de 5 s à ouvrir la feuille.
         XCTAssert(name.waitForExistence(timeout: 20))
         // Même erreur de l'audit ici : `testMapAndCompanionGrowWithTheSystemSize` mesure la carte et cette fiche.
-        try inspectInBothAppearances("jeu-compagnon", in: app, except: [.dynamicType, .textClipped])
+        try inspectInBothAppearances("jeu-compagnon", in: app, except: .dynamicType)
         name.tap()
         name.typeText("Pixel")
         app.buttons["Enregistrer"].tap()

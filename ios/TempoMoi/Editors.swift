@@ -193,6 +193,10 @@ struct EditorForm<Fields: View>: View {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    // En gros caractères, le titre du système serait coupé entre les deux boutons.
+                    ToolbarItem(placement: .principal) {
+                        Text(title).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
+                    }
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Annuler") { dismiss() }
                     }
