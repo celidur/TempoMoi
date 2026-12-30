@@ -122,6 +122,33 @@ class ScreenshotTest {
         }
         ui.waitUntilDoesNotExist(hasText("Début de journée"), 5_000)
         save("template-$name", "Utiliser ce modèle")
+
+        runBlocking {
+            (ui.activity.application as TempoMoiApp).run {
+                storage.run { setGameSettings(gameSettings().copy(enabled = true), reminders.zone, reminders.clock()) }
+            }
+        }
+        ui.runOnUiThread {
+            val model = ViewModelProvider(ui.activity)[AppViewModel::class.java]
+            model.close()
+            model.show(Tab.TODAY)
+            model.reload()
+        }
+        save("game-today-$name", "Encore 3 tâches pour le battre.")
+        ui.onNodeWithContentDescription("Réglages").performClick()
+        save("game-settings-$name", "Tâches par jour")
+        ui.runOnUiThread {
+            val model = ViewModelProvider(ui.activity)[AppViewModel::class.java]
+            model.open(model.state.value.lists!!.single { it.name == "Routine du matin" }.id)
+        }
+        save("game-detail-$name", "Étirements")
+        ui.runOnUiThread {
+            val model = ViewModelProvider(ui.activity)[AppViewModel::class.java]
+            model.state.value.detail!!.items.first { !it.checked }.let { model.setChecked(it.id, true) }
+            model.close()
+            model.show(Tab.GAME)
+        }
+        save("game-$name", "10 points")
     }
 
     private fun save(name: String, awaited: String) {

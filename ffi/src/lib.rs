@@ -92,6 +92,52 @@ pub struct Today {
     pub routines: Vec<ListSummary>,
 }
 
+/// Ce que l'utilisateur a choisi dans les réglages. Tout est désactivé tant que `enabled` est faux.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GameSettings {
+    pub enabled: bool,
+    pub boss: bool,
+    /// Le boss mange des points les jours où il n'est pas battu.
+    pub losses: bool,
+    pub rewards: bool,
+    /// Propose les grosses journées d'étude.
+    pub study: bool,
+    /// Tâches à faire pour battre le boss, de 1 à 20.
+    pub goal: u32,
+}
+
+/// La partie en cours.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Game {
+    pub settings: GameSettings,
+    pub points: u32,
+    pub done_today: u32,
+    pub goal_today: u32,
+    /// Le boss change chaque jour de la semaine : de 1 (lundi) à 7 (dimanche).
+    pub boss: u8,
+    pub defeated: bool,
+    /// Points que le boss mangera si la journée s'arrête maintenant.
+    pub threat: u32,
+    pub study_today: bool,
+    /// Une grosse journée d'étude empêche de prendre une récompense avant l'objectif.
+    pub rewards_locked: bool,
+    /// Points mangés que l'utilisateur n'a pas encore vus.
+    pub bite: Option<Bite>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Bite {
+    pub days: u32,
+    pub points: u32,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Reward {
+    pub id: String,
+    pub name: String,
+    pub cost: u32,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {
     #[error("élément introuvable")]
@@ -100,6 +146,10 @@ pub enum StoreError {
     EmptyText,
     #[error("date, heure ou répétition invalide")]
     InvalidReminder,
+    #[error("action impossible dans le jeu")]
+    InvalidGame,
+    #[error("pas assez de points")]
+    NotEnoughPoints,
     #[error("base de données : {reason}")]
     Database { reason: String },
 }
@@ -259,6 +309,71 @@ impl Store {
     pub fn snooze_occurrence(&self, reminder_id: String, occurrence: String, until_millis: i64) -> Result<()> {
         Ok(self.lock().snooze_occurrence(&reminder_id, &occurrence, until_millis)?)
     }
+
+    // Mode jeu
+
+    pub fn game_settings(&self) -> Result<GameSettings> {
+        Ok(self.lock().game_settings()?.into())
+    }
+
+    pub fn set_game_settings(&self, settings: GameSettings, time_zone: String, now_millis: i64) -> Result<()> {
+        Ok(self.lock().set_game_settings(settings.into(), &time_zone, now_millis)?)
+    }
+
+    /// Termine les jours passés, puis renvoie la partie. Appeler `reset_routines` avant.
+    pub fn game(&self, time_zone: String, now_millis: i64) -> Result<Game> {
+        Ok(self.lock().game(&time_zone, now_millis)?.into())
+    }
+
+    /// L'utilisateur a vu les points perdus.
+    pub fn dismiss_bite(&self) -> Result<()> {
+        Ok(self.lock().dismiss_bite()?)
+    }
+
+    /// Fait d'aujourd'hui une grosse journée d'étude, jusqu'à la remise à zéro. Impossible une fois l'objectif atteint.
+    pub fn start_study_day(&self, time_zone: String, now_millis: i64) -> Result<()> {
+        Ok(self.lock().start_study_day(&time_zone, now_millis)?)
+    }
+
+    /// Si la liste compte en entier dans le jeu. Sinon, une liste simple ne compte que ses éléments avec rappel,
+    /// et une routine ne compte pas.
+    pub fn list_in_game(&self, list_id: String) -> Result<bool> {
+        Ok(self.lock().list_in_game(&list_id)?)
+    }
+
+    pub fn set_list_in_game(&self, list_id: String, in_game: bool) -> Result<()> {
+        Ok(self.lock().set_list_in_game(&list_id, in_game)?)
+    }
+
+    /// De la moins chère à la plus chère.
+    pub fn rewards(&self) -> Result<Vec<Reward>> {
+        Ok(self.lock().rewards()?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn add_reward(&self, name: String, cost: u32) -> Result<Reward> {
+        Ok(self.lock().add_reward(&name, cost)?.into())
+    }
+
+    pub fn update_reward(&self, id: String, name: String, cost: u32) -> Result<()> {
+        Ok(self.lock().update_reward(&id, &name, cost)?)
+    }
+
+    pub fn delete_reward(&self, id: String) -> Result<()> {
+        Ok(self.lock().delete_reward(&id)?)
+    }
+
+    pub fn restore_reward(&self, id: String) -> Result<()> {
+        Ok(self.lock().restore_reward(&id)?)
+    }
+
+    /// Dépense les points et renvoie l'identifiant de l'achat, pour pouvoir annuler.
+    pub fn buy_reward(&self, id: String, time_zone: String, now_millis: i64) -> Result<String> {
+        Ok(self.lock().buy_reward(&id, &time_zone, now_millis)?)
+    }
+
+    pub fn cancel_purchase(&self, purchase_id: String) -> Result<()> {
+        Ok(self.lock().cancel_purchase(&purchase_id)?)
+    }
 }
 
 impl From<core::Error> for StoreError {
@@ -267,6 +382,8 @@ impl From<core::Error> for StoreError {
             core::Error::NotFound => Self::NotFound,
             core::Error::EmptyText => Self::EmptyText,
             core::Error::InvalidReminder => Self::InvalidReminder,
+            core::Error::InvalidGame => Self::InvalidGame,
+            core::Error::NotEnoughPoints => Self::NotEnoughPoints,
             core::Error::Database(e) => Self::Database { reason: e.to_string() },
         }
     }
@@ -343,5 +460,46 @@ impl From<core::Alert> for Alert {
             list_name: a.list_name,
             item_text: a.item_text,
         }
+    }
+}
+
+impl From<core::GameSettings> for GameSettings {
+    fn from(g: core::GameSettings) -> Self {
+        Self { enabled: g.enabled, boss: g.boss, losses: g.losses, rewards: g.rewards, study: g.study, goal: g.goal }
+    }
+}
+
+impl From<GameSettings> for core::GameSettings {
+    fn from(g: GameSettings) -> Self {
+        Self { enabled: g.enabled, boss: g.boss, losses: g.losses, rewards: g.rewards, study: g.study, goal: g.goal }
+    }
+}
+
+impl From<core::Game> for Game {
+    fn from(g: core::Game) -> Self {
+        Self {
+            settings: g.settings.into(),
+            points: g.points,
+            done_today: g.done_today,
+            goal_today: g.goal_today,
+            boss: g.boss,
+            defeated: g.defeated,
+            threat: g.threat,
+            study_today: g.study_today,
+            rewards_locked: g.rewards_locked,
+            bite: g.bite.map(Into::into),
+        }
+    }
+}
+
+impl From<core::Bite> for Bite {
+    fn from(g: core::Bite) -> Self {
+        Self { days: g.days, points: g.points }
+    }
+}
+
+impl From<core::Reward> for Reward {
+    fn from(g: core::Reward) -> Self {
+        Self { id: g.id, name: g.name, cost: g.cost }
     }
 }
