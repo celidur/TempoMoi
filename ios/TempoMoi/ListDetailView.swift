@@ -39,6 +39,10 @@ struct ListDetailView: View {
             }
         }
         .environment(\.editMode, $editMode)
+        // Sinon, le clavier revient à la fermeture de la feuille et couvre les onglets.
+        .onChange(of: model.sheet?.id) { _, sheet in
+            if sheet != nil { addFieldFocused = false }
+        }
         .alert("Utiliser ce modèle", isPresented: $copying) {
             TextField("Nom", text: $copyName)
             Button("Créer la liste") { model.copyList(id: list.id, name: copyName) }
@@ -139,7 +143,7 @@ struct ListDetailView: View {
 
     private var isTemplate: Bool { list.kind == .template }
 
-    private func reminder(of item: Item) -> Date? {
+    private func reminder(of item: Item) -> Alert? {
         model.nextAlerts[ReminderTarget(listID: item.listId, itemID: item.id)]
     }
 
@@ -159,11 +163,14 @@ struct ListDetailView: View {
                 .padding(.vertical, 11)
                 .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
                 .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.systemGray2)) }
-            Button("Ajouter", systemImage: "plus.circle.fill") { add(then: scrollTo) }
-                .labelStyle(.iconOnly)
-                .font(.title)
-                .frame(minWidth: 44, minHeight: 44)
-                .disabled(newText.isBlank)
+            Button { add(then: scrollTo) } label: {
+                Label("Ajouter", systemImage: "plus.circle.fill")
+                    .labelStyle(.iconOnly)
+                    .font(.title)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .disabled(newText.isBlank)
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -189,7 +196,7 @@ private struct ItemRow: View {
     let item: Item
     let isTemplate: Bool
     let color: Color
-    let reminder: Date?
+    let reminder: Alert?
     let action: () -> Void
 
     private var checked: Bool { item.checked && !isTemplate }
@@ -211,7 +218,7 @@ private struct ItemRow: View {
                     if let note = item.note {
                         Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
-                    if let reminder { ReminderLabel(date: reminder) }
+                    if let reminder { ReminderLabel(alert: reminder) }
                 }
                 Spacer(minLength: 0)
                 if let quantity = item.quantity {

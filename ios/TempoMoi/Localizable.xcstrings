@@ -1,6 +1,34 @@
 {
   "sourceLanguage": "fr",
   "strings": {
+    "%lld listes": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld liste"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de listes"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld listes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld points": {
       "localizations": {
         "fr": {
@@ -22,6 +50,34 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld points"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rappels": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rappel"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de rappels"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rappels"
                 }
               }
             }
@@ -100,7 +156,12 @@
     "Ajouter un élément": {},
     "Ajoutez ce qui vous fait envie, et son prix.": {},
     "Ajoutez un premier élément ci-dessous.": {},
+    "Ajouté ou mis à jour : %@.": {},
+    "Alarme": {},
+    "Alarme : %@": {},
+    "Alarmes désactivées": {},
     "Annuler": {},
+    "Arrêter": {},
     "Aucun": {},
     "Aucun élément": {},
     "Aucune liste": {},
@@ -112,6 +173,7 @@
     "Boss du jour": {},
     "Capitaine Plus-Tard": {},
     "Ce choix tient jusqu’à demain.": {},
+    "Ce fichier n’est pas une sauvegarde TempoMoi.": {},
     "Cet élément n’existe plus.": {},
     "Cette action n’est plus possible dans le jeu.": {},
     "Cette date est déjà passée.": {},
@@ -121,6 +183,7 @@
     "Chaque tâche faite rapporte des points et frappe le boss du jour.": {},
     "Chariot": {},
     "Choisissez une liste": {},
+    "Clair": {},
     "Commencer": {},
     "Compris": {},
     "Compte dans le jeu": {},
@@ -200,6 +263,7 @@
     },
     "Enregistrer": {},
     "Entre 1 et 9999.": {},
+    "Exporter mes données": {},
     "Facultative": {},
     "Fait": {},
     "Fait : %@": {},
@@ -210,6 +274,8 @@
     "Icône": {},
     "Icône liste": {},
     "Il vous manque des points.": {},
+    "Import terminé": {},
+    "Importer un fichier": {},
     "Jamais": {},
     "Jeu": {},
     "Jours de la semaine": {},
@@ -242,8 +308,11 @@
         }
       }
     },
+    "Le fichier n’est pas chiffré : gardez-le dans un endroit sûr.": {},
+    "Le rappel est enregistré, mais il arrivera comme une simple notification.": {},
     "Le rappel est enregistré, mais il ne sonnera pas tant que les notifications sont désactivées.": {},
     "Le texte est vide.": {},
+    "Les notifications sont désactivées : les rappels ne sonneront pas.": {},
     "Les routines se remettent à zéro à cette heure.": {},
     "Les éléments avec un rappel comptent toujours.": {},
     "Liste": {},
@@ -252,6 +321,7 @@
     "Listes indisponibles": {},
     "Livre": {},
     "Maison": {},
+    "Mettez d’abord l’app à jour : ce fichier vient d’une version plus récente.": {},
     "Mode jeu": {},
     "Modifier": {},
     "Modifier : %@": {},
@@ -310,6 +380,7 @@
     "Réglages": {},
     "Réordonner": {},
     "Répétition": {},
+    "Sauvegarde": {},
     "Sinon, il mangera %lld points.": {
       "localizations": {
         "fr": {
@@ -340,13 +411,18 @@
     },
     "Sire Scroll": {},
     "Soleil": {},
+    "Sombre": {},
+    "Sonne même en silencieux.": {},
     "Supprimer": {},
     "Supprimer le rappel": {},
+    "Système": {},
     "Terminé": {},
     "Terminés": {},
     "Texte": {},
+    "Thème": {},
     "Tous les %lld jours": {},
     "Tous les N jours": {},
+    "Tout était déjà à jour.": {},
     "Type": {},
     "Tâches par jour": {},
     "Utiliser ce modèle": {},
@@ -355,9 +431,11 @@
     "Violet": {},
     "Voir mes listes": {},
     "Vos rappels et vos routines du jour s’afficheront ici.": {},
+    "Votre partie a été reprise.": {},
     "« %@ » supprimé": {},
     "« %@ » supprimée": {},
     "À faire": {},
+    "Échéance": {},
     "Élément": {},
     "Étoile": {}
   },

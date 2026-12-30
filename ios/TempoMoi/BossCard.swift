@@ -120,6 +120,7 @@ private struct BossFigure: View {
                     MoveKeyframe(0)
                     LinearKeyframe(1, duration: 0.9)
                 }
+                .accessibilityHidden(true)
         }
         .onAppear {
             visible = true

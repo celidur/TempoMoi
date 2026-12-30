@@ -4,12 +4,15 @@ import UIKit
 /// Ce que le modèle demande au système. Les tests le remplacent.
 @MainActor
 protocol AlertCenter: AnyObject {
-    /// Remplace toutes les alertes en attente.
-    func replacePending(with alerts: [Alert]) async
+    /// Faux avant iOS 26 : une alarme y est une simple notification.
+    var offersAlarms: Bool { get }
+    /// Remplace toutes les alertes en attente. Une alarme en cours ne sonne plus si elle n'est pas dans `late`.
+    func replacePending(with alerts: [Alert], late: [Alert]) async
     /// Retire une alerte déjà affichée.
     func removeDelivered(_ identifier: String)
     /// Demande l'autorisation si ce n'est pas déjà fait, et renvoie la réponse.
     func requestAuthorization() async -> Bool
+    func requestAlarms() async -> Bool
 }
 
 @MainActor
@@ -17,12 +20,16 @@ final class SystemAlertCenter: NSObject, AlertCenter {
     /// Le système garde au plus 64 alertes en attente par app.
     nonisolated static let limit: UInt32 = 60
 
+    /// Pour « Plus tard » sur une alarme, que le système exécute hors des écrans.
+    private(set) static var current: SystemAlertCenter?
+
     weak var model: AppModel?
     private let center = UNUserNotificationCenter.current()
 
     /// À appeler avant la fin du lancement, sinon l'appui qui a ouvert l'app est perdu.
     func start(model: AppModel) {
         self.model = model
+        Self.current = self
         center.delegate = self
         center.setNotificationCategories([
             UNNotificationCategory(
@@ -36,9 +43,22 @@ final class SystemAlertCenter: NSObject, AlertCenter {
         ])
     }
 
-    func replacePending(with alerts: [Alert]) async {
+    var offersAlarms: Bool {
+        if #available(iOS 26.0, *) { true } else { false }
+    }
+
+    func requestAlarms() async -> Bool {
+        if #available(iOS 26.0, *) { await Alarms.requestAuthorization() } else { false }
+    }
+
+    func replacePending(with alerts: [Alert], late: [Alert]) async {
+        var alarms: Set<String> = []
+        if #available(iOS 26.0, *) {
+            alarms = await Alarms.replace(with: alerts.filter(\.alarm), late: late.filter(\.alarm))
+        }
         let pending = await center.pendingNotificationRequests()
-        let wanted = alerts.map(\.request)
+        // Jamais deux fois la même alerte.
+        let wanted = alerts.filter { !alarms.contains($0.identifier) }.map(\.request)
         let stale = Set(pending.map(\.identifier)).subtracting(wanted.map(\.identifier))
         // Retirer d'abord : au-delà de 64, le système laisserait tomber des alertes.
         center.removePendingNotificationRequests(withIdentifiers: Array(stale))

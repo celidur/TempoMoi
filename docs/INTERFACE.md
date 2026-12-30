@@ -89,7 +89,11 @@ Chaque rappel est une notification ou une alarme (`alarm`, faux par défaut). L'
 - L'autorisation se demande au premier rappel enregistré avec « Alarme ». Refusée, le rappel reste et devient une notification, et l'écran le dit.
 - Une alarme échue depuis plus de 10 minutes (téléphone éteint) devient une notification ordinaire.
 
-**iOS** : AlarmKit à partir d'iOS 26, avec `NSAlarmKitUsageDescription`. Avant iOS 26, l'interrupteur est masqué et une alarme reçue d'ailleurs est une notification. Si le système refuse une alarme de plus (`maximumLimitReached`), les plus lointaines attendent la prochaine reprogrammation, sous forme de notification.
+**iOS** : AlarmKit à partir d'iOS 26, avec `NSAlarmKitUsageDescription`. Avant iOS 26, l'interrupteur est masqué et une alarme reçue d'ailleurs est une notification. Si le système refuse une alarme de plus (`maximumLimitReached`), les plus lointaines attendent la prochaine reprogrammation, sous forme de notification. L'écran d'alarme a deux boutons, Arrêter et Plus tard. Trois règles ci-dessus changent, car l'app ne tourne pas quand l'alarme sonne :
+
+- pas de limite de 10 minutes : l'alarme sonne jusqu'à une réponse, ou jusqu'à ce que le système la coupe ;
+- pas de conversion en notification après un téléphone éteint : le rappel est « En retard » à l'ouverture de l'app ;
+- une alarme garde un instant fixe : après un changement de fuseau, elle est recalée à l'ouverture de l'app.
 
 **Android** : l'heure est posée avec `setAlarmClock`. Un service au premier plan de type `systemExempted`, permis aux apps autorisées à l'heure exacte, répète la sonnerie d'alarme du téléphone en `USAGE_ALARM` et vibre. Une notification insistante ne suffit pas : le son d'un autre message pourrait couper le sien. Deux alarmes à la même minute partagent une sonnerie, qui s'arrête avec la dernière réponse. Balayer ou toucher l'alarme l'arrête aussi. Après 10 minutes sans réponse, une notification silencieuse la remplace, avec Fait et Plus tard. Si le service est refusé, une notification insistante prend le relais ; elle disparaît après 10 minutes.
 

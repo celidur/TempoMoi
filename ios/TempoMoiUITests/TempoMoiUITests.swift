@@ -5,10 +5,10 @@ final class TempoMoiUITests: XCTestCase {
     func testCreatesListThenAddsMovesAndChecksItems() throws {
         let app = launch()
         XCTAssert(app.staticTexts["Rien de prévu aujourd’hui"].waitForExistence(timeout: 15))
-        attachScreenshot("aujourdhui-vide")
+        try inspectInBothAppearances("aujourdhui-vide", in: app, except: .dynamicType)
         app.buttons["Voir mes listes"].tap()
         XCTAssert(app.staticTexts["Aucune liste"].waitForExistence(timeout: 5))
-        attachScreenshot("vide")
+        try inspectInBothAppearances("vide", in: app, except: .dynamicType)
 
         app.buttons["Créer une liste"].tap()
         createList("Courses", in: app) { self.attachScreenshot("edition") }
@@ -31,10 +31,10 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.buttons["Supprimer"].firstMatch.waitForExistence(timeout: 5))
         attachScreenshot("glisser-supprimer")
         app.buttons["Supprimer"].firstMatch.tap()
+        // Le bandeau reste cinq secondes : pas de capture ici, elle prendrait trop de temps sur une machine chargée.
         XCTAssert(app.buttons["Annuler"].waitForExistence(timeout: 5))
         XCTAssertFalse(row("Lait", "À faire", in: app).exists)
         XCTAssertLessThanOrEqual(app.buttons["Annuler"].frame.maxY, app.textFields["Ajouter un élément"].frame.minY)
-        attachScreenshot("annuler")
         app.buttons["Annuler"].tap()
         XCTAssert(row("Lait", "À faire", in: app).waitForExistence(timeout: 5))
 
@@ -73,6 +73,13 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.staticTexts["0 sur 1"].waitForExistence(timeout: 5))
         attachScreenshot("aujourdhui-grand-texte")
         try audit(app)
+
+        app.buttons["Réglages"].tap()
+        let export = app.buttons["Exporter mes données"]
+        for _ in 0..<3 where !export.isHittable { app.swipeUp() }
+        XCTAssert(export.isHittable)
+        attachScreenshot("reglages-grand-texte")
+        try audit(app, except: .dynamicType)
     }
 
     /// Va jusqu'à la vraie notification : « Fait » doit cocher l'élément sans ouvrir l'app.
@@ -94,9 +101,7 @@ final class TempoMoiUITests: XCTestCase {
         page.buttons["Enregistrer"].tap()
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
-        XCTAssert(allow.waitForExistence(timeout: 10))
-        allow.tap()
+        allowIfAsked(springboard)
         XCTAssert(page.waitForNonExistence(timeout: 5))
         app.buttons["Enregistrer"].tap()
         let bell = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Lait, Rappel'"))
@@ -146,9 +151,7 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(page.waitForExistence(timeout: 5))
         page.buttons["Enregistrer"].tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
-        // Déjà accordée si un autre test est passé avant.
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        allowIfAsked(springboard)
         XCTAssert(page.waitForNonExistence(timeout: 5))
         app.buttons["Enregistrer"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -161,7 +164,8 @@ final class TempoMoiUITests: XCTestCase {
         // La bannière cache le haut de l'écran, et l'audit la prendrait pour un texte de l'app.
         let banner = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
-        _ = banner.waitForExistence(timeout: 5)
+        // Sur une machine chargée, elle peut arriver bien après l'écran.
+        _ = banner.waitForExistence(timeout: 30)
         XCTAssert(banner.waitForNonExistence(timeout: 60))
         try inspectInBothAppearances("aujourdhui", in: app)
         done.tap()
@@ -240,10 +244,131 @@ final class TempoMoiUITests: XCTestCase {
 
         app.tabBars.buttons["Jeu"].tap()
         XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
+        // Laisse finir le coup porté au boss : un texte qui s'efface manque de contraste.
+        Thread.sleep(forTimeInterval: 2)
         try inspectInBothAppearances("jeu", in: app)
         app.buttons["Prendre : Un épisode de série, 60 points"].tap()
         XCTAssert(app.staticTexts["10 points"].waitForExistence(timeout: 5))
         attachScreenshot("jeu-recompense")
+    }
+
+    /// Va jusqu'à la vraie alarme du système : « Plus tard » doit la reporter sans ouvrir l'app.
+    func testAlarmRingsAndIsPostponed() throws {
+        let app = launch("--soon", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        openLists(in: app)
+        app.buttons["Créer une liste"].tap()
+        createList("Courses", in: app)
+        addItems(["Four"], in: app)
+        app.buttons["Modifier : Four"].tap()
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
+        XCTAssert(link.waitForExistence(timeout: 5))
+        link.tap()
+        let page = app.navigationBars["Rappel"]
+        XCTAssert(page.waitForExistence(timeout: 5))
+        let alarm = app.switches["Alarme"].firstMatch
+        XCTAssert(alarm.waitForExistence(timeout: 5))
+        alarm.switches.firstMatch.tap()
+        XCTAssertEqual(alarm.value as? String, "1")
+        attachScreenshot("rappel-alarme")
+        page.buttons["Enregistrer"].tap()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        allowIfAsked(springboard)
+        // Certains simulateurs refusent les alarmes sans rien demander, et l'app passe alors aux notifications.
+        try XCTSkipIf(
+            app.alerts["Alarmes désactivées"].waitForExistence(timeout: 3),
+            "Alarmes refusées : à activer dans Réglages > TempoMoi, puis à relancer."
+        )
+        XCTAssert(page.waitForNonExistence(timeout: 5))
+        app.buttons["Enregistrer"].tap()
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Four, Alarme'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 5))
+        let before = row.label
+        attachScreenshot("reveil")
+
+        XCUIDevice.shared.press(.home)
+        let later = springboard.buttons["Plus tard"].firstMatch
+        let rang = later.waitForExistence(timeout: 150)
+        attachScreenshot("alarme")
+        if !rang { print("** Alarme absente : \(springboard.debugDescription.prefix(3000))") }
+        XCTAssert(rang)
+        print("** Alarme : \(later.debugDescription.prefix(1500))")
+        later.tap()
+        let gone = later.waitForNonExistence(timeout: 10)
+        if !gone {
+            attachScreenshot("alarme-restante")
+            print("** Alarme restante : \(springboard.debugDescription.prefix(6000))")
+        }
+        XCTAssert(gone)
+        XCTAssertNotEqual(app.state, .runningForeground)
+
+        app.activate()
+        XCTAssert(row.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(row.label, before)
+    }
+
+    /// Les écrans que les autres tests n'inspectent pas, puis le thème et l'export.
+    func testEveryScreenIsAccessibleAndThemeApplies() throws {
+        let app = launch("-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        openLists(in: app)
+        app.buttons["Créer une liste"].tap()
+        XCTAssert(app.textFields["Nom"].waitForExistence(timeout: 5))
+        // Ferme le clavier, qui cache le bas de l'écran.
+        app.typeText("\n")
+        XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        try inspectInBothAppearances("nouvelle-liste", in: app)
+        createList("Courses", in: app)
+        XCTAssert(app.staticTexts["Liste vide"].waitForExistence(timeout: 5))
+        try inspectInBothAppearances("liste-vide", in: app, except: .dynamicType)
+        addItems(["Lait"], in: app)
+        try inspectInBothAppearances("liste", in: app)
+        app.buttons["Modifier : Lait"].tap()
+        XCTAssert(app.navigationBars["Élément"].waitForExistence(timeout: 5))
+        try inspectInBothAppearances("element", in: app)
+        app.buttons["Annuler"].tap()
+        XCTAssert(app.navigationBars["Élément"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        app.tabBars.buttons["Aujourd’hui"].tap()
+
+        app.buttons["Réglages"].tap()
+        XCTAssert(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
+        // Des textes standard sont signalés en bas de l'écran : `testStaysUsableWithLargeText` vérifie la page en grand.
+        try inspectInBothAppearances("reglages", in: app, except: .dynamicType)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thème'")).firstMatch.tap()
+        app.buttons["Sombre"].firstMatch.tap()
+        attachScreenshot("theme-sombre")
+        XCTAssertLessThan(brightness(), 0.3)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thème'")).firstMatch.tap()
+        app.buttons["Système"].firstMatch.tap()
+        attachScreenshot("theme-systeme")
+        XCTAssertGreaterThan(brightness(), 0.7)
+
+        app.buttons["Exporter mes données"].tap()
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        let shown = picker.waitForExistence(timeout: 20)
+        attachScreenshot("export")
+        if !shown { print("** Export absent : \(app.debugDescription.prefix(3000))") }
+        XCTAssert(shown)
+    }
+
+    /// Luminosité moyenne de l'écran, de 0 à 1.
+    private func brightness() -> Double {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return .nan }
+        let context = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )
+        context?.interpolationQuality = .high
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard let pixel = context?.data?.load(as: UInt8.self) else { return .nan }
+        return Double(pixel) / 255
+    }
+
+    /// Notifications ou alarmes : iOS ne demande qu'une fois par installation, donc au premier test qui en a besoin.
+    private func allowIfAsked(_ springboard: XCUIApplication) {
+        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
     }
 
     private func openLists(in app: XCUIApplication) {
@@ -310,38 +435,44 @@ final class TempoMoiUITests: XCTestCase {
             .matching(NSPredicate(format: "label == %@ AND value == %@", text, state)).firstMatch
     }
 
-    private func inspectInBothAppearances(_ name: String, in app: XCUIApplication) throws {
+    /// `ContentUnavailableView` limite elle-même la taille de ses textes : ses écrans excluent `.dynamicType`.
+    private func inspectInBothAppearances(
+        _ name: String, in app: XCUIApplication, except excluded: XCUIAccessibilityAuditType = []
+    ) throws {
         attachScreenshot("\(name)-clair")
-        try audit(app)
+        try audit(app, except: excluded)
         XCUIDevice.shared.appearance = .dark
         attachScreenshot("\(name)-sombre")
-        try audit(app)
+        try audit(app, except: excluded)
         XCUIDevice.shared.appearance = .light
     }
 
     /// Relance un audit que le simulateur n'a pas fini à temps, jamais un audit qui a trouvé un problème.
-    private func audit(_ app: XCUIApplication, attempts: Int = 3) throws {
+    private func audit(
+        _ app: XCUIApplication, except excluded: XCUIAccessibilityAuditType = [], attempts: Int = 3
+    ) throws {
         do {
-            try runAudit(app)
+            try runAudit(app, except: excluded)
         } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit"
             && error.code == -56 && attempts > 1 {
             Thread.sleep(forTimeInterval: 5)
-            try audit(app, attempts: attempts - 1)
+            try audit(app, except: excluded, attempts: attempts - 1)
         }
     }
 
-    private func runAudit(_ app: XCUIApplication) throws {
+    private func runAudit(_ app: XCUIApplication, except excluded: XCUIAccessibilityAuditType) throws {
         // Un audit liste tous ses problèmes, pas seulement le premier.
         continueAfterFailure = true
         defer { continueAfterFailure = false }
-        try app.performAccessibilityAudit { issue in
+        try app.performAccessibilityAudit(for: .all.subtracting(excluded)) { issue in
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
             let ignored = issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
                 || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
                 || issue.auditType == .dynamicType && self.isInSystemBar(issue.element, of: app)
-                // iOS 27 juge mal ce texte noir sur une barre presque blanche.
-                || issue.auditType == .contrast && issue.element?.label == "Enregistrer"
+                // iOS 27 juge mal ces textes noirs sur une barre presque blanche, et « Créer » peut être désactivé.
+                || issue.auditType == .contrast
+                && ["Annuler", "Créer", "Enregistrer"].contains(issue.element?.label)
                 && self.isInSystemBar(issue.element, of: app)
             if !ignored {
                 let element = issue.element?.debugDescription.split(separator: "\n").first ?? "élément inconnu"

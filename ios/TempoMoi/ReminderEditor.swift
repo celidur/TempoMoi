@@ -27,13 +27,14 @@ struct ReminderEditor: View {
     @State private var savedID: String?
     @State private var saving = false
     @State private var refused = false
+    @State private var alarmsRefused = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         Form {
             if let draft = Binding($draft) {
-                ReminderFields(draft: draft)
+                ReminderFields(draft: draft, offersAlarms: model.offersAlarms)
                 if let savedID {
                     Button("Supprimer le rappel", role: .destructive) { remove(savedID) }
                 }
@@ -61,6 +62,15 @@ struct ReminderEditor: View {
         } message: {
             Text("Le rappel est enregistré, mais il ne sonnera pas tant que les notifications sont désactivées.")
         }
+        .alert("Alarmes désactivées", isPresented: $alarmsRefused) {
+            Button("Ouvrir les réglages") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                dismiss()
+            }
+            Button("OK", role: .cancel) { dismiss() }
+        } message: {
+            Text("Le rappel est enregistré, mais il arrivera comme une simple notification.")
+        }
     }
 
     private func save() {
@@ -69,7 +79,11 @@ struct ReminderEditor: View {
         Task {
             defer { saving = false }
             guard await model.setReminder(draft, for: target).value != nil else { return }
-            if await model.allowAlerts() { dismiss() } else { refused = true }
+            switch await model.allowAlerts(alarm: draft.alarm) {
+            case .allowed: dismiss()
+            case .alarmsRefused: alarmsRefused = true
+            case .refused: refused = true
+            }
         }
     }
 
@@ -82,6 +96,7 @@ struct ReminderEditor: View {
 
 private struct ReminderFields: View {
     @Binding var draft: ReminderDraft
+    let offersAlarms: Bool
 
     var body: some View {
         Section {
@@ -89,6 +104,13 @@ private struct ReminderFields: View {
             DatePicker("Heure", selection: $draft.date, displayedComponents: .hourAndMinute)
         } footer: {
             if draft.isPast { Text("Cette date est déjà passée.") }
+        }
+        if offersAlarms {
+            Section {
+                Toggle("Alarme", isOn: $draft.alarm)
+            } footer: {
+                Text("Sonne même en silencieux.")
+            }
         }
         Section {
             Picker("Répétition", selection: $draft.rule) {
@@ -129,18 +151,18 @@ private struct ReminderFields: View {
     }
 }
 
-/// La cloche et la prochaine échéance d'une ligne.
+/// La cloche, ou le réveil, et la prochaine échéance d'une ligne.
 struct ReminderLabel: View {
-    let date: Date
+    let alert: Alert
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "bell.fill").imageScale(.small)
-            Text(date.reminderText)
+            Image(systemName: alert.alarm ? "alarm.fill" : "bell.fill").imageScale(.small)
+            Text(alert.date.reminderText)
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(date.reminderLabel)
+        .accessibilityLabel(alert.reminderLabel)
     }
 }
