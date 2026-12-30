@@ -59,8 +59,9 @@ jobs:
         run: |
           set -o pipefail
           # Les tests y écrivent « dark » ou « light » : iOS 26 ignore leur propre demande sous `xcodebuild`.
+          export TEST_RUNNER_APPARENCE=/tmp/tempomoi-apparence
           while sleep 0.5; do
-            wanted=$(cat /tmp/tempomoi-apparence 2>/dev/null || true)
+            wanted=$(cat "$TEST_RUNNER_APPARENCE" 2>/dev/null || true)
             if [ -n "$wanted" ] && [ "$wanted" != "${current:-}" ]; then
               xcrun simctl ui "$SIMULATOR" appearance "$wanted" && current=$wanted
             fi

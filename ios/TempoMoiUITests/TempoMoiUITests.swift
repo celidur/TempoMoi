@@ -518,9 +518,7 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.buttons["Créer une liste"].waitForExistence(timeout: 5))
     }
 
-    private func launch(_ arguments: String...) -> XCUIApplication { launch(arguments) }
-
-    private func launch(_ arguments: [String]) -> XCUIApplication {
+    private func launch(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         requestAppearance(.light)
         let app = XCUIApplication()
@@ -590,32 +588,6 @@ final class TempoMoiUITests: XCTestCase {
         setAppearance(.light)
     }
 
-    func testProvisoireSombre() throws {
-        func look(_ name: String) {
-            Thread.sleep(forTimeInterval: 8)
-            let image = XCUIScreen.main.screenshot().image
-            print("** Sombre : \(name), écran sombre \(isScreenDark()), image \(String(describing: image.cgImage))")
-            attachScreenshot("essai-\(name)")
-        }
-        let file = "/tmp/tempomoi-apparence"
-        let app = launch()
-        look("depart")
-        try "dark".write(toFile: file, atomically: false, encoding: .utf8)
-        look("fichier-seul")
-        app.terminate()
-        look("accueil")
-        app.launch()
-        look("relance")
-        XCUIDevice.shared.appearance = .dark
-        look("fichier-et-demande")
-        app.buttons["Réglages"].tap()
-        app.buttons["Sombre"].firstMatch.tap()
-        look("reglage")
-        XCUIDevice.shared.appearance = .light
-        try "light".write(toFile: file, atomically: false, encoding: .utf8)
-        look("reglage-systeme-clair")
-    }
-
     /// Attend que l'écran ait vraiment changé : sinon, l'audit sombre jugerait encore l'écran clair.
     private func setAppearance(_ appearance: XCUIDevice.Appearance) {
         requestAppearance(appearance)
@@ -627,11 +599,15 @@ final class TempoMoiUITests: XCTestCase {
     }
 
     /// Lancé par `xcodebuild`, iOS 26 ignore `XCUIDevice.appearance` (developer.apple.com/forums/thread/812656).
-    /// Sur GitHub, `ios.yml` lit donc ce fichier du Mac et change le simulateur lui-même.
+    /// Sur GitHub, le test écrit donc le mode voulu dans un fichier, et `ios.yml` change le simulateur.
+    /// Jamais les deux à la fois : la demande ignorée empêche ensuite l'autre d'agir.
     private func requestAppearance(_ appearance: XCUIDevice.Appearance) {
-        XCUIDevice.shared.appearance = appearance
-        try? (appearance == .dark ? "dark" : "light").write(
-            toFile: "/tmp/tempomoi-apparence", atomically: false, encoding: .utf8)
+        if let file = ProcessInfo.processInfo.environment["APPARENCE"] {
+            XCTAssertNoThrow(
+                try (appearance == .dark ? "dark" : "light").write(toFile: file, atomically: false, encoding: .utf8))
+        } else {
+            XCUIDevice.shared.appearance = appearance
+        }
     }
 
     /// Réduit l'écran à quelques pixels gris, et fait leur moyenne.
