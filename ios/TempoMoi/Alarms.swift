@@ -1,6 +1,7 @@
 @preconcurrency import AlarmKit
 import AppIntents
 import CryptoKit
+import OSLog
 import SwiftUI
 
 /// Vraies alarmes d'iOS 26, qui sonnent même en silencieux.
@@ -92,8 +93,18 @@ struct SnoozeAlarmIntent: LiveActivityIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         // Un bouton sur mesure ne coupe pas l'alarme : elle se tait avant tout le reste.
-        if let id = UUID(uuidString: alarmID) { try? AlarmManager.shared.stop(id: id) }
+        let log = Logger(subsystem: "com.celidur.tempomoi", category: "alarmes")
+        log.notice("Plus tard : début")
+        if let id = UUID(uuidString: alarmID) {
+            do {
+                try AlarmManager.shared.stop(id: id)
+                log.notice("Plus tard : alarme coupée")
+            } catch {
+                log.error("Plus tard : alarme non coupée, \(error)")
+            }
+        }
         await SystemAlertCenter.current?.model?.handle(.snooze(reminderID: reminderID, occurrence: occurrence))
+        log.notice("Plus tard : fin")
         return .result()
     }
 }
