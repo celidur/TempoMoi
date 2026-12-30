@@ -109,6 +109,13 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(banner.waitForExistence(timeout: 150))
         banner.press(forDuration: 1.5)
         let done = springboard.buttons["Fait"].firstMatch
+        if !done.waitForExistence(timeout: 5) {
+            // La bannière a pu partir pendant l'appui : l'alerte reste dans le centre de notifications.
+            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
+            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
+            XCTAssert(banner.waitForExistence(timeout: 10))
+            banner.press(forDuration: 1.5)
+        }
         XCTAssert(done.waitForExistence(timeout: 10))
         XCTAssert(springboard.buttons["Plus tard"].firstMatch.exists)
         attachScreenshot("notification")
@@ -285,15 +292,23 @@ final class TempoMoiUITests: XCTestCase {
     }
 
     private func runAudit(_ app: XCUIApplication) throws {
+        // Un audit liste tous ses problèmes, pas seulement le premier.
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
         try app.performAccessibilityAudit { issue in
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
-            issue.compactDescription == "Contrast nearly passed"
+            let ignored = issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
                 || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
                 || issue.auditType == .dynamicType && self.isInSystemBar(issue.element, of: app)
                 // iOS 27 juge mal ce texte noir sur une barre presque blanche.
                 || issue.auditType == .contrast && issue.element?.label == "Enregistrer"
                 && self.isInSystemBar(issue.element, of: app)
+            if !ignored {
+                let element = issue.element?.debugDescription.split(separator: "\n").first ?? "élément inconnu"
+                print("** Audit : \(issue.compactDescription), \(element)")
+            }
+            return ignored
         }
     }
 
