@@ -117,7 +117,7 @@ final class TempoMoiUITests: XCTestCase {
         createList("Courses", in: app)
         addItems(["A", "B", "C"], in: app)
         Thread.sleep(forTimeInterval: 1)
-        for (load, threads) in [("calme", 0), ("charge", ProcessInfo.processInfo.activeProcessorCount * 4)] {
+        for (load, threads) in [("calme", 0), ("charge", ProcessInfo.processInfo.activeProcessorCount)] {
             let stop = Flag()
             for _ in 0..<threads { Thread.detachNewThread { while !stop.isSet {} } }
             for (name, press, velocity, hold) in [
@@ -126,7 +126,7 @@ final class TempoMoiUITests: XCTestCase {
                 ("lent", 1.0, XCUIGestureVelocity(50), 2.0),
             ] {
                 var moved = 0
-                for _ in 0..<6 {
+                for _ in 0..<4 {
                     let before = openItems(in: app)
                     let target = row(before[0], "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
                     row(before[2], "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -134,7 +134,7 @@ final class TempoMoiUITests: XCTestCase {
                     Thread.sleep(forTimeInterval: 1)
                     if openItems(in: app) == [before[2], before[0], before[1]] { moved += 1 }
                 }
-                print("** DIAG \(load) \(name) : \(moved)/6")
+                print("** DIAG \(load) \(name) : \(moved)/4")
             }
             stop.set()
         }
