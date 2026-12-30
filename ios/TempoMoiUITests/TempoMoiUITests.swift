@@ -2,7 +2,7 @@ import XCTest
 
 @MainActor
 final class TempoMoiUITests: XCTestCase {
-    func testCreatesListThenAddsAndChecksItem() throws {
+    func testCreatesListThenAddsMovesAndChecksItems() throws {
         let app = launch()
         XCTAssert(app.staticTexts["Aucune liste"].waitForExistence(timeout: 15))
         attachScreenshot("vide")
@@ -12,33 +12,12 @@ final class TempoMoiUITests: XCTestCase {
         addItems(["Lait", "Pain", "Tomates"], in: app)
         attachScreenshot("ajout")
 
-        func order() -> String {
-            ["Lait", "Pain", "Tomates"].sorted {
-                row($0, "À faire", in: app).frame.minY < row($1, "À faire", in: app).frame.minY
-            }.joined(separator: " ")
-        }
-        let top = row("Lait", "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
-        row("Tomates", "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
-        Thread.sleep(forTimeInterval: 2)
-        print("AUDIT long press: \(order()) menu=\(app.buttons["Supprimer"].exists)")
-        if app.buttons["Supprimer"].exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
-            Thread.sleep(forTimeInterval: 1)
-        }
+        drag("Tomates", above: "Lait", in: app)
+        XCTAssertEqual(openItems(in: app), ["Tomates", "Lait", "Pain"])
         app.buttons["Options"].tap()
         app.buttons["Réordonner"].tap()
-        Thread.sleep(forTimeInterval: 1)
-        print("AUDIT edit: " + app.buttons.allElementsBoundByIndex.map { "\($0.label) \($0.frame)" }.joined(separator: "; "))
-        print("AUDIT cells: " + app.collectionViews.firstMatch.debugDescription.replacingOccurrences(of: "\n", with: " / "))
-        let last = row("Tomates", "À faire", in: app).frame
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width - 40, dy: last.midY))
-            .press(forDuration: 0.5, thenDragTo: app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: app.frame.width - 40, dy: row("Lait", "À faire", in: app).frame.minY)),
-                   withVelocity: .slow, thenHoldForDuration: 1)
-        Thread.sleep(forTimeInterval: 2)
-        print("AUDIT handle: \(order())")
+        XCTAssert(app.buttons["OK"].waitForExistence(timeout: 5))
+        attachScreenshot("ordre")
         app.buttons["OK"].tap()
 
         row("Pain", "À faire", in: app).tap()
@@ -114,6 +93,19 @@ final class TempoMoiUITests: XCTestCase {
             XCTAssert(row(text, "À faire", in: app).waitForExistence(timeout: 5))
         }
         XCTAssert(app.keyboards.firstMatch.exists)
+    }
+
+    private func drag(_ text: String, above other: String, in app: XCUIApplication) {
+        let target = row(other, "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        row(text, "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Les éléments à faire, de haut en bas.
+    private func openItems(in app: XCUIApplication) -> [String] {
+        app.descendants(matching: .any).matching(NSPredicate(format: "value == 'À faire'"))
+            .allElementsBoundByIndex.sorted { $0.frame.minY < $1.frame.minY }.map(\.label)
     }
 
     private func row(_ text: String, _ state: String, in app: XCUIApplication) -> XCUIElement {

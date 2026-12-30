@@ -90,15 +90,11 @@ private struct ListRow: View {
 }
 
 extension View {
-    /// Supprimer et modifier, par glissement ou par appui long.
+    /// Pas de menu contextuel : l'appui long sert à déplacer la ligne.
     func rowActions(edit: @escaping () -> Void, delete: @escaping () -> Void) -> some View {
         swipeActions {
             Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
             Button("Modifier", systemImage: "pencil", action: edit).tint(.gray)
-        }
-        .contextMenu {
-            Button("Modifier", systemImage: "pencil", action: edit)
-            Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
         }
     }
 }
