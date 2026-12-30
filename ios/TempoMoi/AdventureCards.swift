@@ -112,6 +112,18 @@ struct CompanionEditor: View {
     }
 }
 
+/// Un nom et son prix. En gros caractères, le prix passe sous le nom : à côté, « points » serait coupé.
+struct PriceRow<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let layout = size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout { content }
+    }
+}
+
 private struct GearRow: View {
     let model: AppModel
     let gear: Gear
@@ -122,10 +134,10 @@ private struct GearRow: View {
             Toggle(name, isOn: Binding(get: { gear.worn }, set: { model.wearGear(gear.id, worn: $0) }))
         } else {
             let available = points >= gear.cost
-            HStack(spacing: 12) {
+            PriceRow {
                 Text(name).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 Button { model.buyGear(gear.id) } label: {
-                    Text("\(Int(gear.cost)) points").monospacedDigit().frame(minHeight: 32)
+                    Text("\(Int(gear.cost)) points").monospacedDigit().fixedSize().frame(minHeight: 32)
                 }
                 .buttonStyle(.bordered)
                 .foregroundStyle(available ? Color.primary : .secondary)
