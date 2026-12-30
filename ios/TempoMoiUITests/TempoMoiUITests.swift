@@ -255,6 +255,21 @@ final class TempoMoiUITests: XCTestCase {
     /// Va jusqu'à la vraie alarme du système : « Plus tard » doit la reporter sans ouvrir l'app.
     func testAlarmRingsAndIsPostponed() throws {
         let app = launch("--soon", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        let row = try setAlarm(in: app)
+        let before = row.label
+        attachScreenshot("reveil")
+
+        XCUIDevice.shared.press(.home)
+        postponeAlarm()
+        XCTAssertNotEqual(app.state, .runningForeground)
+
+        app.activate()
+        XCTAssert(row.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(row.label, before)
+    }
+
+    /// Renvoie la ligne de l'élément, avec son réveil.
+    private func setAlarm(in app: XCUIApplication) throws -> XCUIElement {
         openLists(in: app)
         app.buttons["Créer une liste"].tap()
         createList("Courses", in: app)
@@ -272,8 +287,7 @@ final class TempoMoiUITests: XCTestCase {
         attachScreenshot("rappel-alarme")
         page.buttons["Enregistrer"].tap()
 
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        allowIfAsked(springboard)
+        allowIfAsked(XCUIApplication(bundleIdentifier: "com.apple.springboard"))
         // Certains simulateurs refusent les alarmes sans rien demander, et l'app passe alors aux notifications.
         try XCTSkipIf(
             app.alerts["Alarmes désactivées"].waitForExistence(timeout: 3),
@@ -284,28 +298,23 @@ final class TempoMoiUITests: XCTestCase {
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'Four, Alarme'")).firstMatch
         XCTAssert(row.waitForExistence(timeout: 5))
-        let before = row.label
-        attachScreenshot("reveil")
+        return row
+    }
 
-        XCUIDevice.shared.press(.home)
+    private func postponeAlarm() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let later = springboard.buttons["Plus tard"].firstMatch
         let rang = later.waitForExistence(timeout: 150)
         attachScreenshot("alarme")
         if !rang { print("** Alarme absente : \(springboard.debugDescription.prefix(3000))") }
         XCTAssert(rang)
-        print("** Alarme : \(later.debugDescription.prefix(1500))")
         later.tap()
-        let gone = later.waitForNonExistence(timeout: 10)
-        if !gone {
-            attachScreenshot("alarme-restante")
-            print("** Alarme restante : \(springboard.debugDescription.prefix(6000))")
+        // Sur une machine lente, iOS perd parfois un appui fait pendant que l'alarme s'agrandit.
+        if !later.waitForNonExistence(timeout: 10) {
+            print("** Alarme : second appui")
+            later.tap()
         }
-        XCTAssert(gone)
-        XCTAssertNotEqual(app.state, .runningForeground)
-
-        app.activate()
-        XCTAssert(row.waitForExistence(timeout: 10))
-        XCTAssertNotEqual(row.label, before)
+        XCTAssert(later.waitForNonExistence(timeout: 10))
     }
 
     /// Les écrans que les autres tests n'inspectent pas, puis le thème et l'export.
