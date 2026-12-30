@@ -10,7 +10,7 @@ import SwiftUI
 enum Alarms {
     private struct Metadata: AlarmMetadata {}
 
-    /// Le bleu clair de l'app, même en mode clair : le système l'écrit sur du noir. Un texte noir reste lisible dessus.
+    /// Le bleu clair de l'app, même en mode clair : le système l'assombrit et l'affiche sur du noir.
     private static let tint = Color(red: 0x7F / 255, green: 0xA8 / 255, blue: 0xF5 / 255)
 
     static func requestAuthorization() async -> Bool {
@@ -50,7 +50,7 @@ enum Alarms {
     /// Sans `stopIntent` : Arrêter ne coche rien, et le rappel passe en retard tout seul.
     private static func configuration(_ alert: Alert) -> AlarmManager.AlarmConfiguration<Metadata> {
         let title = LocalizedStringResource(stringLiteral: alert.title)
-        let later = AlarmButton(text: "Plus tard", textColor: .black, systemImageName: "zzz")
+        let later = AlarmButton(text: "Plus tard", textColor: .white, systemImageName: "zzz")
         let content = if #available(iOS 26.1, *) {
             AlarmPresentation.Alert(title: title, secondaryButton: later, secondaryButtonBehavior: .custom)
         } else {
