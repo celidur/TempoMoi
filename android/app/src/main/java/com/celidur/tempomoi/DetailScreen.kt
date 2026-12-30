@@ -73,10 +73,11 @@ import uniffi.tempomoi_ffi.ListSummary
 /** `items` vaut `null` pendant la première lecture. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(list: ListSummary?, items: List<Item>?, model: AppViewModel, snackbar: SnackbarHostState) {
+fun DetailScreen(list: ListSummary?, items: List<Item>?, state: UiState, model: AppViewModel, snackbar: SnackbarHostState) {
     if (list == null) return
     var editingList by rememberSaveable { mutableStateOf(false) }
     var editingItem by rememberSaveable { mutableStateOf<String?>(null) }
+    var reminding by rememberSaveable { mutableStateOf<ReminderTarget?>(null) }
     val (done, open) = remember(items) { items.orEmpty().partition(Item::checked) }
     val reorder = rememberReorderState(open, Item::id, model::moveItem)
     val color = accent(list.color)
@@ -100,18 +101,29 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, model: AppViewModel, sn
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        Text(
-                            progressText(list),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                progressText(list),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            state.due[list.id]?.let { DueLabel(it) }
+                        }
                     }
                 },
                 navigationIcon = {
                     IconButton(model::close) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                 },
                 actions = {
-                    ListMenu(stringResource(R.string.options), { editingList = true }, { model.deleteList(list.id) })
+                    ListMenu(
+                        stringResource(R.string.options),
+                        onEdit = { editingList = true },
+                        onReminder = { reminding = ReminderTarget(list.id, null, list.name) },
+                        onDelete = { model.deleteList(list.id) },
+                    )
                 },
             )
         },
@@ -133,6 +145,7 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, model: AppViewModel, sn
                 val dragged = reorder.isDragged(item.id)
                 ItemRow(
                     item,
+                    state.due[item.id],
                     color,
                     lifted = dragged,
                     onEdit = { editingItem = item.id },
@@ -159,18 +172,27 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, model: AppViewModel, sn
                 }
             }
             items(done, Item::id) { item ->
-                ItemRow(item, color, onEdit = { editingItem = item.id }, model = model, modifier = Modifier.animateItem())
+                ItemRow(item, null, color, onEdit = { editingItem = item.id }, model = model, modifier = Modifier.animateItem())
             }
         }
     }
 
     if (editingList) ListSheet(list, model) { editingList = false }
-    items?.find { it.id == editingItem }?.let { ItemSheet(it, model) { editingItem = null } }
+    items?.find { it.id == editingItem }?.let { item ->
+        ItemSheet(
+            item,
+            state.due[item.id],
+            model,
+            onReminder = { reminding = ReminderTarget(list.id, item.id, item.text) },
+        ) { editingItem = null }
+    }
+    reminding?.let { ReminderSheet(it, state.access, model) { reminding = null } }
 }
 
 @Composable
 private fun ItemRow(
     item: Item,
+    due: Due?,
     color: Color,
     onEdit: () -> Unit,
     model: AppViewModel,
@@ -234,6 +256,7 @@ private fun ItemRow(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
+                        due?.let { DueLabel(it) }
                     }
                     item.quantity?.let { Text(it, color = muted, style = MaterialTheme.typography.bodyMedium) }
                 }

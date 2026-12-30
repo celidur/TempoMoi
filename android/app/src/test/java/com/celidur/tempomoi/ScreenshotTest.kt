@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
 import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.tempomoi_ffi.ListKind
+import uniffi.tempomoi_ffi.Repeat
 
 /** Dessine les écrans dans app/build/screenshots, pour les relire à l'œil. */
 @OptIn(ExperimentalTestApi::class)
@@ -51,6 +53,9 @@ class ScreenshotTest {
                 addItem(shopping.id, "Tomates", "1 kg")
                 val bread = addItem(shopping.id, "Pain", null)
                 updateItem(bread.id, "Pain", null, "Complet, tranché si possible")
+                val tomorrow = LocalDate.now().plusDays(1)
+                setReminder(shopping.id, null, tomorrow.atTime(18, 0).toString(), Repeat.Never)
+                setReminder(shopping.id, bread.id, tomorrow.atTime(7, 30).toString(), Repeat.Weekdays(byteArrayOf(1, 3, 5)))
                 addItem(shopping.id, "Yaourts nature", "8")
                 addItem(shopping.id, "Liquide vaisselle", null)
                 listOf("Lait", "Café").forEach { setChecked(addItem(shopping.id, it, null).id, true) }
@@ -76,6 +81,12 @@ class ScreenshotTest {
         save("detail-$name", "Tomates")
         ui.onNodeWithText("Tomates").performClick()
         save("edit-item-$name", "Quantité")
+        ui.onNodeWithText("Ajouter un rappel").performScrollTo().performClick()
+        ui.waitUntilAtLeastOneExists(hasText("Jours de la semaine"), 5_000)
+        ui.onNodeWithText("Jours de la semaine").performScrollTo().performClick()
+        save("reminder-$name", "Répéter")
+        ui.onNodeWithText("Heure").performScrollTo().performClick()
+        save("time-$name", "OK")
     }
 
     private fun save(name: String, awaited: String) {

@@ -44,6 +44,37 @@
     <string name="done_items">Terminés</string>
     <string name="clear">Effacer</string>
 
+    <string name="reminder">Rappel</string>
+    <string name="reminders">Rappels</string>
+    <string name="add_reminder">Ajouter un rappel</string>
+    <string name="remove_reminder">Supprimer le rappel</string>
+    <string name="reminder_past">Cette heure est déjà passée.</string>
+    <string name="date">Date</string>
+    <string name="time">Heure</string>
+    <string name="repeat">Répéter</string>
+    <string name="repeat_never">Jamais</string>
+    <string name="repeat_daily">Chaque jour</string>
+    <string name="repeat_days">Tous les N jours</string>
+    <string name="repeat_weekdays">Jours de la semaine</string>
+    <string name="repeat_monthly">Chaque mois</string>
+    <string name="days_between">Nombre de jours entre deux rappels</string>
+    <string name="due">%1$s à %2$s</string>
+    <string name="today">Aujourd’hui</string>
+    <string name="tomorrow">Demain</string>
+    <string name="alert_text">C’est l’heure</string>
+    <string name="alert_done">Fait</string>
+    <string name="alert_later">Plus tard</string>
+    <string name="notifications_off">Les notifications sont bloquées : ce rappel ne s’affichera pas.</string>
+    <string name="reminder_saved_silent">Rappel enregistré, mais les notifications sont bloquées.</string>
+    <string name="exact_off">Sans l’autorisation d’heure exacte, ce rappel peut sonner en retard.</string>
+    <string name="exact_title">Sonner à l’heure pile ?</string>
+    <string name="exact_text">Autorisez « Alarmes et rappels » dans les réglages. Sinon, vos rappels peuvent sonner en retard.</string>
+    <string name="open_settings">Réglages</string>
+    <string name="allow">Autoriser</string>
+    <string name="no_thanks">Non merci</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Annuler</string>
+
     <string name="edit">Modifier</string>
     <string name="delete">Supprimer</string>
     <string name="save">Enregistrer</string>
