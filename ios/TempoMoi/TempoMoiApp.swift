@@ -43,16 +43,14 @@ struct RootView: View {
     ).receive(on: DispatchQueue.main)
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
-            ListsView(model: model)
-        } detail: {
-            if let list = model.selectedList {
-                ListDetailView(model: model, list: list).id(list.id)
-            } else {
-                ContentUnavailableView("Choisissez une liste", systemImage: "checklist")
-            }
+        TabView(selection: $model.tab) {
+            TodayView(model: model)
+                .tabItem { Label("Aujourd’hui", systemImage: "calendar") }
+                .tag(HomeTab.today)
+            lists
+                .tabItem { Label("Listes", systemImage: "checklist") }
+                .tag(HomeTab.lists)
         }
-        .navigationSplitViewStyle(.balanced)
         // Relire reprogramme aussi les alertes.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.load() }
@@ -64,6 +62,7 @@ struct RootView: View {
                 case .newList: ListEditor(model: model, list: nil)
                 case .list(let list): ListEditor(model: model, list: list)
                 case .item(let item): ItemEditor(model: model, item: item)
+                case .settings: SettingsEditor(model: model)
                 case .reminder(let list): ReminderSheet(model: model, list: list)
                 }
             }
@@ -71,6 +70,19 @@ struct RootView: View {
         }
         // Une feuille ouverte affiche elle-même l'erreur.
         .errorAlert(model.sheet == nil ? $model.errorMessage : .constant(nil))
+    }
+
+    private var lists: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            ListsView(model: model)
+        } detail: {
+            if let list = model.selectedList {
+                ListDetailView(model: model, list: list).id(list.id)
+            } else {
+                ContentUnavailableView("Choisissez une liste", systemImage: "checklist")
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
     }
 }
 

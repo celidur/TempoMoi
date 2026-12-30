@@ -24,7 +24,7 @@ struct ListEditor: View {
 
     var body: some View {
         EditorForm(
-            title: list == nil ? "Nouvelle liste" : "Modifier la liste",
+            title: list == nil ? "Nouvelle liste" : "Liste",
             action: list == nil ? "Créer" : "Enregistrer",
             canSave: !name.isBlank,
             save: save
@@ -125,14 +125,12 @@ struct ItemEditor: View {
     }
 
     var body: some View {
-        EditorForm(title: "Modifier l’élément", action: "Enregistrer", canSave: !text.isBlank) {
+        EditorForm(title: "Élément", action: "Enregistrer", canSave: !text.isBlank) {
             model.updateItem(id: item.id, text: text, quantity: quantity, note: note)
         } fields: {
             Section("Texte") { TextField("Texte", text: $text) }
-            Section("Quantité") { TextField("Facultative", text: $quantity) }
-            Section("Note") { TextField("Facultative", text: $note, axis: .vertical).lineLimit(3...8) }
-            // Le rappel d'un élément coché ne sonne pas.
-            if !item.checked {
+            // Le rappel d'un élément coché ne sonne plus, sauf dans une routine, qui revient.
+            if !item.checked || model.lists?.first(where: { $0.id == item.listId })?.kind == .routine {
                 let target = ReminderTarget(listID: item.listId, itemID: item.id)
                 Section {
                     NavigationLink {
@@ -144,11 +142,13 @@ struct ItemEditor: View {
                     }
                 }
             }
+            Section("Quantité") { TextField("Facultative", text: $quantity) }
+            Section("Note") { TextField("Facultative", text: $note, axis: .vertical).lineLimit(3...8) }
         }
     }
 }
 
-private struct EditorForm<Fields: View>: View {
+struct EditorForm<Fields: View>: View {
     let title: LocalizedStringKey
     let action: LocalizedStringKey
     let canSave: Bool

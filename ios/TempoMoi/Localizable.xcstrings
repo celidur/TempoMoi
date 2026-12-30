@@ -11,6 +11,34 @@
         }
       }
     },
+    "%lld éléments": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld élément"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld d’éléments"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld éléments"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld éléments effacés": {
       "localizations": {
         "fr": {
@@ -47,6 +75,7 @@
     "Aucun": {},
     "Aucun élément": {},
     "Aucune liste": {},
+    "Aujourd’hui": {},
     "Bleu": {},
     "Cet élément n’existe plus.": {},
     "Cette date est déjà passée.": {},
@@ -58,15 +87,19 @@
     "Couleur": {},
     "Courses, valise, routine du matin : commencez par une première liste.": {},
     "Créer": {},
+    "Créer la liste": {},
     "Créer une liste": {},
     "Cœur": {},
     "C’est l’heure": {},
     "Date": {},
+    "Début de journée": {},
     "Effacer": {},
     "Effacer les éléments terminés": {},
+    "En retard": {},
     "Enregistrer": {},
     "Facultative": {},
     "Fait": {},
+    "Fait : %@": {},
     "Gris": {},
     "Heure": {},
     "Icône": {},
@@ -75,6 +108,7 @@
     "Jours de la semaine": {},
     "Le rappel est enregistré, mais il ne sonnera pas tant que les notifications sont désactivées.": {},
     "Le texte est vide.": {},
+    "Les routines se remettent à zéro à cette heure.": {},
     "Liste": {},
     "Liste vide": {},
     "Listes": {},
@@ -82,8 +116,8 @@
     "Livre": {},
     "Maison": {},
     "Modifier": {},
+    "Modifier : %@": {},
     "Modifier la liste": {},
-    "Modifier l’élément": {},
     "Modèle": {},
     "Nom": {},
     "Note": {},
@@ -94,13 +128,18 @@
     "Orange": {},
     "Ouvrir les réglages": {},
     "Plus tard": {},
+    "Plus tard : %@": {},
+    "Plus tard aujourd’hui": {},
     "Problème de base de données : %@": {},
     "Quantité": {},
     "Rappel": {},
     "Rappel : %@": {},
+    "Rien de prévu aujourd’hui": {},
     "Rouge": {},
     "Routine": {},
+    "Routines": {},
     "Réessayer": {},
+    "Réglages": {},
     "Réordonner": {},
     "Répétition": {},
     "Soleil": {},
@@ -112,12 +151,16 @@
     "Tous les %lld jours": {},
     "Tous les N jours": {},
     "Type": {},
+    "Utiliser ce modèle": {},
     "Valise": {},
     "Vert": {},
     "Violet": {},
+    "Voir mes listes": {},
+    "Vos rappels et vos routines du jour s’afficheront ici.": {},
     "« %@ » supprimé": {},
     "« %@ » supprimée": {},
     "À faire": {},
+    "Élément": {},
     "Étoile": {}
   },
   "version": "1.0"

@@ -7,9 +7,11 @@ import Testing
 @MainActor
 final class FakeAlertCenter: AlertCenter {
     private(set) var pending: [Alert] = []
+    private(set) var removed: [String] = []
     var allowed = true
 
     func replacePending(with alerts: [Alert]) async { pending = alerts }
+    func removeDelivered(_ identifier: String) { removed.append(identifier) }
     func requestAuthorization() async -> Bool { allowed }
 }
 
@@ -55,6 +57,7 @@ struct ReminderTests {
         await model.handle(.complete(reminderID: alert.reminderId, occurrence: alert.occurrence))
         #expect(model.detail?.items.first?.checked == true)
         #expect(center.pending.isEmpty)
+        #expect(center.removed == [alert.identifier])
     }
 
     @Test func doneKeepsTheNextRepeats() async throws {
@@ -83,7 +86,7 @@ struct ReminderTests {
 
     @Test func deletingAListSilencesItUntilUndo() async throws {
         await remind(try await makeItem())
-        await model.deleteList(try #require(model.selectedList)).value
+        await model.deleteList(try #require(model.detail?.list)).value
         await model.scheduling?.value
         #expect(center.pending.isEmpty)
         await model.undoLast()?.value
@@ -93,13 +96,14 @@ struct ReminderTests {
 
     @Test func openingAnAlertShowsItsList() async throws {
         let listID = try await makeItem().listID
-        model.selection = nil
+        model.todayList = nil
+        model.tab = .lists
         model.sheet = .newList
         await model.handle(.open(listID: listID))
-        #expect(model.selection == listID)
+        #expect(model.openList == listID)
         #expect(model.sheet == nil)
         await model.handle(.open(listID: "absent"))
-        #expect(model.selection == listID)
+        #expect(model.openList == listID)
     }
 
     @Test func keepsTheReminderWhenRefused() async throws {

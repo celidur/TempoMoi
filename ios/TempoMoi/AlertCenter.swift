@@ -6,6 +6,8 @@ import UIKit
 protocol AlertCenter: AnyObject {
     /// Remplace toutes les alertes en attente.
     func replacePending(with alerts: [Alert]) async
+    /// Retire une alerte déjà affichée.
+    func removeDelivered(_ identifier: String)
     /// Demande l'autorisation si ce n'est pas déjà fait, et renvoie la réponse.
     func requestAuthorization() async -> Bool
 }
@@ -44,6 +46,10 @@ final class SystemAlertCenter: NSObject, AlertCenter {
             // Échoue sans autorisation. Les alertes sont alors reprogrammées au retour dans l'app.
             try? await center.add(request)
         }
+    }
+
+    func removeDelivered(_ identifier: String) {
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
     }
 
     func requestAuthorization() async -> Bool {
@@ -103,10 +109,12 @@ enum AlertAction: Equatable, Sendable {
 
 extension Alert {
     var date: Date { Date(timeIntervalSince1970: Double(atMillis) / 1000) }
+    var title: String { itemText ?? listName }
+    var identifier: String { reminderId + occurrence }
 
     var request: UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = itemText ?? listName
+        content.title = title
         content.body = itemText == nil ? String(localized: "C’est l’heure") : listName
         content.sound = .default
         content.categoryIdentifier = AlertAction.category
@@ -115,7 +123,7 @@ extension Alert {
         // Sans fuseau : après un voyage, 7 h reste 7 h même si l'app n'a pas été rouverte.
         let time = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         return UNNotificationRequest(
-            identifier: reminderId + occurrence,
+            identifier: identifier,
             content: content,
             trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: false)
         )
