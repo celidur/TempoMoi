@@ -170,7 +170,7 @@ class ScreenshotTest {
             (ui.activity.application as TempoMoiApp).run {
                 storage.run {
                     val chores = createList("Ménage", ListKind.ROUTINE, "blue", "home")
-                    List(260) { addItem(chores.id, "Tâche $it", null) }.forEach { setChecked(it.id, true) }
+                    List(300) { addItem(chores.id, "Tâche $it", null) }.forEach { setChecked(it.id, true) }
                     val settings = gameSettings()
                     setGameSettings(settings.copy(stepCost = 50u, guardians = false), reminders.zone, reminders.clock())
                     repeat(9) { advance(reminders.zone, reminders.clock()) }
@@ -184,9 +184,28 @@ class ScreenshotTest {
         ui.runOnUiThread { ViewModelProvider(ui.activity)[AppViewModel::class.java].reload() }
         ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Forêt des Distractions"))
         save("adventure-$name", "Forêt des Distractions")
+        if (name == "light") zones()
         ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Pixel"))
         ui.onNodeWithText("Pixel").performClick()
         save("companion-$name", "Équipement")
+    }
+
+    /** Le décor des zones suivantes. */
+    private fun zones() {
+        val app = ui.activity.application as TempoMoiApp
+        val names = listOf("Marais de la Flemme", "Montagnes du Report", "Volcan du Dernier Moment", "Château de la Procrastination")
+        runBlocking { app.storage.run { setGameSettings(gameSettings().copy(guardians = false, stepCost = 50u), app.reminders.zone, app.reminders.clock()) } }
+        names.forEachIndexed { index, zone ->
+            runBlocking {
+                app.storage.run { repeat(if (index == 0) 2 else 5) { advance(app.reminders.zone, app.reminders.clock()) } }
+            }
+            ui.runOnUiThread { ViewModelProvider(ui.activity)[AppViewModel::class.java].reload() }
+            ui.waitUntil(5_000) {
+                ViewModelProvider(ui.activity)[AppViewModel::class.java].state.value.game?.map?.zone?.toInt() == index + 2
+            }
+            ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(zone))
+            save("zone-${index + 3}", zone)
+        }
     }
 
     private fun save(name: String, awaited: String) {
