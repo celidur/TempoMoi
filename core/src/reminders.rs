@@ -105,26 +105,27 @@ impl Store {
     /// Prochaines alertes après `now_millis`, de la plus proche à la plus lointaine.
     /// Un élément coché n'en a pas. Dans une routine, il en a de nouveau après la remise à zéro.
     pub fn upcoming_alerts(&self, time_zone: &str, now_millis: i64, limit: u32) -> Result<Vec<Alert>> {
-        let mut alerts = self.alerts(None, time_zone, now_millis, limit as usize)?;
+        let mut alerts = self.alerts(None, time_zone, now_millis, limit as usize, i64::MAX)?;
         alerts.truncate(limit as usize);
         Ok(alerts)
     }
 
     /// La prochaine alerte de chaque rappel d'une liste, éléments compris.
     pub fn next_alerts(&self, list_id: &str, time_zone: &str, now_millis: i64) -> Result<Vec<Alert>> {
-        let mut alerts = self.alerts(Some(list_id), time_zone, now_millis, 1)?;
+        let mut alerts = self.alerts(Some(list_id), time_zone, now_millis, 1, i64::MAX)?;
         let mut seen = std::collections::HashSet::new();
         alerts.retain(|alert| seen.insert(alert.reminder_id.clone()));
         Ok(alerts)
     }
 
-    /// Alertes triées par date, avec au plus `per_reminder` échéances par rappel, sans compter un report.
-    fn alerts(
+    /// Alertes avant `end_millis`, triées par date, avec au plus `per_reminder` échéances par rappel, sans compter un report.
+    pub(crate) fn alerts(
         &self,
         list_id: Option<&str>,
         time_zone: &str,
         now_millis: i64,
         per_reminder: usize,
+        end_millis: i64,
     ) -> Result<Vec<Alert>> {
         let (tz, now) = clock(time_zone, now_millis)?;
         let day = self.day(&tz, now)?;
@@ -142,7 +143,7 @@ impl Store {
                 };
                 after = after.max(Some(reset));
             } else if let Some((occurrence, at_millis)) = snooze
-                && at_millis > now_millis
+                && (now_millis + 1..end_millis).contains(&at_millis)
             {
                 alerts.push(Alert { occurrence, at_millis, ..alert.clone() });
             }
@@ -152,6 +153,9 @@ impl Store {
             {
                 after = Some(next);
                 let Ok(at) = tz.to_timestamp(next) else { break };
+                if at.as_millisecond() >= end_millis {
+                    break;
+                }
                 if at > now {
                     found += 1;
                     alerts.push(alert_at(&alert, next, at));
@@ -277,7 +281,7 @@ fn sort(alerts: &mut [Alert]) {
 }
 
 /// À la minute près, pour que les échéances se comparent comme du texte.
-fn parse(text: &str) -> Result<DateTime> {
+pub(crate) fn parse(text: &str) -> Result<DateTime> {
     let parsed: DateTime = text.parse().map_err(|_| Error::InvalidReminder)?;
     parsed.with().second(0).subsec_nanosecond(0).build().map_err(|_| Error::InvalidReminder)
 }
