@@ -124,8 +124,9 @@ final class TempoMoiUITests: XCTestCase {
 
     private func audit(_ app: XCUIApplication) throws {
         try app.performAccessibilityAudit { issue in
-            print("AUDIT \(issue.compactDescription) | \(issue.detailedDescription) | \(issue.element?.debugDescription.prefix(300) ?? "-")".replacingOccurrences(of: "\n", with: " "))
-            return true
+            // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
+            issue.compactDescription == "Contrast nearly passed"
+                || issue.auditType == .textClipped && issue.element?.elementType == .textField
         }
     }
 

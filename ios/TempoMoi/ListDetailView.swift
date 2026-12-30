@@ -55,8 +55,9 @@ struct ListDetailView: View {
                     HStack {
                         Text("Terminés")
                         Spacer()
-                        Button("Effacer") { model.clearChecked(in: list.id) }
-                            .font(.subheadline)
+                        Button { model.clearChecked(in: list.id) } label: {
+                            Text("Effacer").font(.subheadline).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                        }
                             .accessibilityLabel("Effacer les éléments terminés")
                     }
                 }

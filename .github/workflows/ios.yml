@@ -45,7 +45,7 @@ jobs:
           xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
             -destination "id=$SIMULATOR" -parallel-testing-enabled NO \
             -derivedDataPath build/derived -resultBundlePath build/result.xcresult CODE_SIGNING_ALLOWED=NO \
-            | grep -E '(error|warning):|^(✔|✘|◇)|Test (Case|Suite|run)|Executed|\*\*|failed|AUDIT'
+            | grep -E '(error|warning):|^(✔|✘|◇)|Test (Case|Suite|run)|Executed|\*\*|failed'
       - name: Extraire les captures d'écran
         if: always()
         working-directory: ios
