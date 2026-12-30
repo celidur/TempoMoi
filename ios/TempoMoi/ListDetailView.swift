@@ -56,10 +56,20 @@ struct ListDetailView: View {
         return List {
             if isTemplate, !items.isEmpty {
                 Section {
-                    Button("Utiliser ce modèle", systemImage: "doc.on.doc") {
+                    Button {
                         copyName = list.name
                         copying = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "doc.on.doc").accessibilityHidden(true)
+                            Text("Utiliser ce modèle").fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(color)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
                 }
             }
             if !open.isEmpty || isTemplate && !done.isEmpty {
