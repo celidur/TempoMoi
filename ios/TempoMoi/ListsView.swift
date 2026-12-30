@@ -27,6 +27,8 @@ struct ListsView: View {
             }
     }
 
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     @ViewBuilder private var content: some View {
         if let lists = model.lists {
             if lists.isEmpty {
@@ -38,16 +40,23 @@ struct ListsView: View {
                     ProminentButton(title: "Créer une liste") { model.sheet = .newList }
                 }
             } else {
-                List(selection: $model.selection) {
-                    ForEach(lists) { list in
-                        ListRow(list: list, reminder: model.nextAlerts[ReminderTarget(listID: list.id)])
-                            .modifier(SidebarRow(enabled: sidebar, selected: model.selection == list.id))
-                            .rowActions(edit: { model.sheet = .list(list) }, delete: { model.deleteList(list) })
+                ScrollViewReader { proxy in
+                    List(selection: $model.selection) {
+                        ForEach(lists) { list in
+                            ListRow(list: list, reminder: model.nextAlerts[ReminderTarget(listID: list.id)])
+                                .modifier(SidebarRow(enabled: sidebar, selected: model.selection == list.id))
+                                .rowActions(edit: { model.sheet = .list(list) }, delete: { model.deleteList(list) })
+                        }
+                        .onMove { model.moveList(from: $0, to: $1) }
+                        .onDelete { $0.map { lists[$0] }.forEach { model.deleteList($0) } }
                     }
-                    .onMove { model.moveList(from: $0, to: $1) }
-                    .onDelete { $0.map { lists[$0] }.forEach { model.deleteList($0) } }
+                    .listStyle(.insetGrouped)
+                    // Sur iPad, une fenêtre rétrécie garde sinon la marge droite de la barre latérale : la liste est recréée.
+                    .id(sidebar && isPad)
+                    .onChange(of: sidebar) {
+                        if isPad, let selection = model.selection { proxy.scrollTo(selection) }
+                    }
                 }
-                .listStyle(.insetGrouped)
             }
         } else if model.loadFailed {
             LoadFailedView(model: model)
