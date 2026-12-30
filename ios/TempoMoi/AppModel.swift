@@ -57,6 +57,9 @@ final class AppModel {
     private(set) var today: Today?
     /// En minutes après minuit.
     private(set) var dayStart = 0
+    private(set) var theme = Theme.saved {
+        didSet { if theme != oldValue { Theme.saved = theme } }
+    }
     private(set) var game: Game?
     private(set) var rewards: [Reward] = []
     /// Listes qui comptent en entier dans le jeu.
@@ -141,6 +144,33 @@ final class AppModel {
         } then: {
             self.sheet = nil
         }
+    }
+
+    @discardableResult
+    func setTheme(_ theme: Theme) -> Task<Void?, Never> {
+        self.theme = theme
+        return perform { try $0.setTheme(theme: theme) }
+    }
+
+    @discardableResult
+    func exportBackup() -> Task<String?, Never> {
+        perform { try $0.exportBackup() }
+    }
+
+    /// Renvoie le résultat à afficher, ou `nil` après une erreur.
+    func importBackup(from url: URL) async -> String? {
+        guard let summary = await perform({ try $0.importBackup(text: BackupFile.read(url)) }).value else { return nil }
+        guard summary.reminders > 0, await !allowImportedAlerts() else { return summary.message }
+        let warning = String(localized: "Les notifications sont désactivées : les rappels ne sonneront pas.")
+        return summary.message + "\n" + warning
+    }
+
+    private func allowImportedAlerts() async -> Bool {
+        let alerts = nextAlerts.values
+        var allowed = true
+        if alerts.contains(where: \.alarm) { allowed = await allowAlerts(alarm: true) != .refused }
+        if alerts.contains(where: { !$0.alarm }) { allowed = await allowAlerts() == .allowed }
+        return allowed
     }
 
     // MARK: Listes
@@ -449,6 +479,7 @@ final class AppModel {
             if nextAlerts != snapshot.nextAlerts { nextAlerts = snapshot.nextAlerts }
             if today != snapshot.today { today = snapshot.today }
             dayStart = snapshot.dayStart
+            if theme != snapshot.theme { theme = snapshot.theme }
             if game != snapshot.game { game = snapshot.game }
             if rewards != snapshot.rewards { rewards = snapshot.rewards }
             if inGame != snapshot.inGame { inGame = snapshot.inGame }
@@ -477,6 +508,9 @@ final class AppModel {
         case StoreError.InvalidReminder: String(localized: "Cette date ou cette répétition n’est pas valide.")
         case StoreError.InvalidGame: String(localized: "Cette action n’est plus possible dans le jeu.")
         case StoreError.NotEnoughPoints: String(localized: "Il vous manque des points.")
+        case StoreError.InvalidBackup: String(localized: "Ce fichier n’est pas une sauvegarde TempoMoi.")
+        case StoreError.NewerBackup:
+            String(localized: "Mettez d’abord l’app à jour : ce fichier vient d’une version plus récente.")
         case StoreError.Database(let reason): String(localized: "Problème de base de données : \(reason)")
         default: error.localizedDescription
         }
@@ -490,6 +524,7 @@ private struct Snapshot: Sendable {
     let nextAlerts: [ReminderTarget: Alert]
     let today: Today
     let dayStart: Int
+    let theme: Theme
     let game: Game
     let rewards: [Reward]
     let inGame: Set<String>
@@ -508,6 +543,7 @@ private struct Snapshot: Sendable {
         )
         today = try store.today(timeZone: zone, nowMillis: now)
         dayStart = Int(try store.dayStart())
+        theme = try store.theme()
         game = try store.game(timeZone: zone, nowMillis: now)
         rewards = try store.rewards()
         inGame = Set(try lists.map(\.id).filter { try store.listInGame(listId: $0) })

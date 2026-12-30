@@ -293,6 +293,57 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssertNotEqual(row.label, before)
     }
 
+    /// Les écrans que les autres tests n'inspectent pas, puis le thème et l'export.
+    func testEveryScreenIsAccessibleAndThemeApplies() throws {
+        let app = launch("-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        openLists(in: app)
+        app.buttons["Créer une liste"].tap()
+        XCTAssert(app.textFields["Nom"].waitForExistence(timeout: 5))
+        try inspectInBothAppearances("nouvelle-liste", in: app)
+        createList("Courses", in: app)
+        XCTAssert(app.staticTexts["Liste vide"].waitForExistence(timeout: 5))
+        try inspectInBothAppearances("liste-vide", in: app, except: .dynamicType)
+        addItems(["Lait"], in: app)
+        try inspectInBothAppearances("liste", in: app)
+        app.buttons["Modifier : Lait"].tap()
+        XCTAssert(app.navigationBars["Élément"].waitForExistence(timeout: 5))
+        try inspectInBothAppearances("element", in: app)
+        app.buttons["Annuler"].tap()
+        app.tabBars.buttons["Aujourd’hui"].tap()
+
+        app.buttons["Réglages"].tap()
+        XCTAssert(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
+        try inspectInBothAppearances("reglages", in: app)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thème'")).firstMatch.tap()
+        app.buttons["Sombre"].firstMatch.tap()
+        attachScreenshot("theme-sombre")
+        XCTAssertLessThan(brightness(), 0.3)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thème'")).firstMatch.tap()
+        app.buttons["Système"].firstMatch.tap()
+        attachScreenshot("theme-systeme")
+        XCTAssertGreaterThan(brightness(), 0.7)
+
+        app.buttons["Exporter mes données"].tap()
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        let shown = picker.waitForExistence(timeout: 20)
+        attachScreenshot("export")
+        if !shown { print("** Export absent : \(app.debugDescription.prefix(3000))") }
+        XCTAssert(shown)
+    }
+
+    /// Luminosité moyenne de l'écran, de 0 à 1.
+    private func brightness() -> Double {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return .nan }
+        let context = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )
+        context?.interpolationQuality = .high
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard let pixel = context?.data?.load(as: UInt8.self) else { return .nan }
+        return Double(pixel) / 255
+    }
+
     private func openLists(in app: XCUIApplication) {
         XCTAssert(app.tabBars.buttons["Listes"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Listes"].tap()
