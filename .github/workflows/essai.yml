@@ -19,7 +19,6 @@ jobs:
       matrix:
         include:
           - { choix: testProvisoireSombre }
-          - { choix: testStaysUsableWithLargeText }
     steps:
       - uses: actions/checkout@v4
       - id: core
@@ -74,8 +73,22 @@ jobs:
             -only-testing:TempoMoiUITests/TempoMoiUITests/${{ matrix.choix }} \
             -derivedDataPath build/derived -resultBundlePath build/result.xcresult \
             | grep -E '(error|warning):|^(✔|✘|◇)|Test (Case|Suite|run)|Executed|\*\*|failed'
-      - if: always()
+      - name: Extraire les captures d'écran
+        if: always()
+        working-directory: ios
         run: |
-          ls -la /tmp/tempomoi-apparence || true
-          find ~/Library/Developer/CoreSimulator/Devices -name "tempomoi-apparence" 2>/dev/null | head
-          for m in dark light dark; do xcrun simctl ui "$SIMULATOR" appearance $m; echo "** direct $m : $(xcrun simctl ui "$SIMULATOR" appearance)"; done
+          [ -d build/result.xcresult ] || exit 0
+          xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/attachments
+          mkdir -p build/captures
+          jq -r '.[].attachments[] | select(.exportedFileName | endswith(".png"))
+            | [.exportedFileName, (.suggestedHumanReadableName | sub("_[0-9]+_[0-9A-F-]{36}"; ""))] | @tsv' \
+            build/attachments/manifest.json |
+            while IFS=$'\t' read -r file name; do cp "build/attachments/$file" "build/captures/$name"; done
+          ls build/captures
+      - if: always()
+        working-directory: ios
+        run: |
+          for f in build/captures/essai*.png; do
+            sips -s format jpeg -s formatOptions 40 -Z 300 "$f" --out /tmp/p.jpg > /dev/null
+            echo "IMG $(basename "$f") $(base64 -i /tmp/p.jpg | tr -d '\n')"
+          done

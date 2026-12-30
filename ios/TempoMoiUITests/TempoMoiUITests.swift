@@ -591,23 +591,29 @@ final class TempoMoiUITests: XCTestCase {
     }
 
     func testProvisoireSombre() throws {
-        for theme in ["dark", "light", nil] {
-            let app = launch(theme.map { ["-theme", $0] } ?? [])
-            XCTAssert(app.staticTexts["Rien de prévu aujourd’hui"].waitForExistence(timeout: 15))
-            print("** Sombre : thème \(theme ?? "système"), écran sombre \(isScreenDark())")
+        func look(_ name: String) {
+            Thread.sleep(forTimeInterval: 8)
+            let image = XCUIScreen.main.screenshot().image
+            print("** Sombre : \(name), écran sombre \(isScreenDark()), image \(String(describing: image.cgImage))")
+            attachScreenshot("essai-\(name)")
         }
-        do {
-            try "dark".write(toFile: "/tmp/tempomoi-apparence", atomically: false, encoding: .utf8)
-            print("** Sombre : fichier écrit")
-        } catch { print("** Sombre : \(error)") }
+        let file = "/tmp/tempomoi-apparence"
+        let app = launch()
+        look("depart")
+        try "dark".write(toFile: file, atomically: false, encoding: .utf8)
+        look("fichier-seul")
+        app.terminate()
+        look("accueil")
+        app.launch()
+        look("relance")
         XCUIDevice.shared.appearance = .dark
-        for second in 0..<15 {
-            Thread.sleep(forTimeInterval: 2)
-            print("** Sombre : \(second * 2) s, écran sombre \(isScreenDark()), demandé \(XCUIDevice.shared.appearance.rawValue)")
-        }
-        XCUIApplication().launch()
-        Thread.sleep(forTimeInterval: 5)
-        print("** Sombre : après relance, écran sombre \(isScreenDark())")
+        look("fichier-et-demande")
+        app.buttons["Réglages"].tap()
+        app.buttons["Sombre"].firstMatch.tap()
+        look("reglage")
+        XCUIDevice.shared.appearance = .light
+        try "light".write(toFile: file, atomically: false, encoding: .utf8)
+        look("reglage-systeme-clair")
     }
 
     /// Attend que l'écran ait vraiment changé : sinon, l'audit sombre jugerait encore l'écran clair.
