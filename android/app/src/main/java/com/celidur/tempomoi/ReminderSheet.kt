@@ -179,7 +179,6 @@ fun ReminderSheet(target: ReminderTarget, access: AlertAccess, model: AppViewMod
 private fun DateAndTime(start: LocalDateTime, onChange: (LocalDateTime) -> Unit) {
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var pickingTime by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).format(start)
 
@@ -205,24 +204,28 @@ private fun DateAndTime(start: LocalDateTime, onChange: (LocalDateTime) -> Unit)
             dismissButton = { CancelButton { pickingDate = false } },
         ) { DatePicker(state) }
     }
-    if (pickingTime) {
-        val state = rememberTimePickerState(start.hour, start.minute, DateFormat.is24HourFormat(context))
-        TimePickerDialog(
-            { pickingTime = false },
-            confirmButton = {
-                ConfirmButton {
-                    pickingTime = false
-                    onChange(start.toLocalDate().atTime(LocalTime.of(state.hour, state.minute)))
-                }
-            },
-            title = { Text(stringResource(R.string.time)) },
-            dismissButton = { CancelButton { pickingTime = false } },
-        ) { TimePicker(state) }
-    }
+    if (pickingTime) TimeDialog(start.toLocalTime(), { pickingTime = false }) { onChange(start.toLocalDate().atTime(it)) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeDialog(time: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+    val state = rememberTimePickerState(time.hour, time.minute, DateFormat.is24HourFormat(LocalContext.current))
+    TimePickerDialog(
+        onDismiss,
+        confirmButton = {
+            ConfirmButton {
+                onDismiss()
+                onPick(LocalTime.of(state.hour, state.minute))
+            }
+        },
+        title = { Text(stringResource(R.string.time)) },
+        dismissButton = { CancelButton(onDismiss) },
+    ) { TimePicker(state) }
 }
 
 @Composable
-private fun PickerButton(label: Int, value: String, onClick: () -> Unit) =
+fun PickerButton(label: Int, value: String, onClick: () -> Unit) =
     OutlinedButton(onClick, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
         Text(stringResource(label), Modifier.padding(end = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End)
@@ -309,6 +312,7 @@ fun DueLabel(due: Due, style: TextStyle = MaterialTheme.typography.bodySmall) =
 @Composable
 fun dueText(due: Due): String {
     val day = when (due.daysAway) {
+        -1L -> stringResource(R.string.yesterday)
         0L -> stringResource(R.string.today)
         1L -> stringResource(R.string.tomorrow)
         else -> DateUtils.formatDateTime(
@@ -322,7 +326,7 @@ fun dueText(due: Due): String {
 
 /** Suit le réglage 12 ou 24 heures du téléphone. */
 @Composable
-private fun timeText(at: Instant): String = DateFormat.getTimeFormat(LocalContext.current).format(Date.from(at))
+fun timeText(at: Instant): String = DateFormat.getTimeFormat(LocalContext.current).format(Date.from(at))
 
 /** `daysAway` est calculé à la lecture : l'affichage suit donc le changement de jour. */
 data class Due(val atMillis: Long, val daysAway: Long) {

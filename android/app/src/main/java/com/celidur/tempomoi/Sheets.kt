@@ -111,12 +111,42 @@ fun ListSheet(list: ListSummary?, model: AppViewModel, onDismiss: () -> Unit) {
                 }
             }
         }
-        SaveButton(name.isNotBlank(), save)
+        SaveButton(name.isNotBlank(), onClick = save)
     }
 }
 
 @Composable
-fun ItemSheet(item: Item, due: Due?, model: AppViewModel, onReminder: () -> Unit, onDismiss: () -> Unit) {
+fun CopySheet(template: ListSummary, model: AppViewModel, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(template.name) }
+    FormSheet(stringResource(R.string.use_template), onDismiss) { close ->
+        val create = {
+            if (name.isNotBlank()) {
+                model.copyList(template.id, name)
+                close()
+            }
+        }
+        OutlinedTextField(
+            name,
+            { name = it },
+            Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.name)) },
+            keyboardOptions = sentences.copy(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions { create() },
+            singleLine = true,
+        )
+        SaveButton(name.isNotBlank(), R.string.create_copy, create)
+    }
+}
+
+@Composable
+fun ItemSheet(
+    item: Item,
+    due: Due?,
+    canRemind: Boolean,
+    model: AppViewModel,
+    onReminder: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var text by rememberSaveable { mutableStateOf(item.text) }
     var quantity by rememberSaveable { mutableStateOf(item.quantity.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(item.note.orEmpty()) }
@@ -145,8 +175,7 @@ fun ItemSheet(item: Item, due: Due?, model: AppViewModel, onReminder: () -> Unit
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
             minLines = 2,
         )
-        // Un élément coché ne sonne pas.
-        if (!item.checked) OutlinedButton(onReminder, Modifier.fillMaxWidth()) {
+        if (canRemind) OutlinedButton(onReminder, Modifier.fillMaxWidth()) {
             Icon(painterResource(R.drawable.ic_bell), null, Modifier.size(18.dp))
             Text(
                 due?.let { dueText(it) } ?: stringResource(R.string.add_reminder),
@@ -185,5 +214,5 @@ private fun Swatch(selected: Boolean, label: String, onClick: () -> Unit, conten
 }
 
 @Composable
-fun SaveButton(enabled: Boolean, onClick: () -> Unit) =
-    Button(onClick, Modifier.fillMaxWidth(), enabled) { Text(stringResource(R.string.save)) }
+fun SaveButton(enabled: Boolean, label: Int = R.string.save, onClick: () -> Unit) =
+    Button(onClick, Modifier.fillMaxWidth(), enabled) { Text(stringResource(label)) }

@@ -7,13 +7,18 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import uniffi.tempomoi_ffi.Alert
 import uniffi.tempomoi_ffi.Item
 import uniffi.tempomoi_ffi.ListDetail
 import uniffi.tempomoi_ffi.ListKind
@@ -21,6 +26,7 @@ import uniffi.tempomoi_ffi.ListSummary
 import uniffi.tempomoi_ffi.Repeat
 import uniffi.tempomoi_ffi.Store
 import uniffi.tempomoi_ffi.StoreException
+import uniffi.tempomoi_ffi.Today
 
 data class UiState(
     /** `null` tant que la première lecture n'est pas finie. */
@@ -33,7 +39,18 @@ data class UiState(
     val due: Map<String, Due> = emptyMap(),
     val access: AlertAccess = AlertAccess(notifications = true, exact = true),
     val permissionStep: PermissionStep? = null,
+    val tab: Tab = Tab.TODAY,
+    val today: Today? = null,
+    /** Minutes après minuit. */
+    val dayStart: Int = 0,
+    /** Instant où la journée suivante commence. */
+    val nextDay: Long = Long.MAX_VALUE,
 )
+
+enum class Tab(val label: Int, val icon: Int) {
+    TODAY(R.string.today_title, R.drawable.ic_today),
+    LISTS(R.string.lists, R.drawable.ic_list),
+}
 
 /** `text` est un pluriel quand `count` est donné. */
 class Message(
@@ -48,7 +65,7 @@ class AppViewModel(
     private val reminders: Reminders,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(UiState(openId = saved[OPEN_ID]))
+    private val _state = MutableStateFlow(UiState(openId = saved[OPEN_ID], tab = saved[TAB] ?: Tab.TODAY))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var pendingWrites = 0
@@ -57,12 +74,24 @@ class AppViewModel(
         viewModelScope.launch { reminders.changes.collect { read() } }
     }
 
-    /** Première lecture, ou retour dans l'app : l'heure, le jour ou une autorisation ont pu changer. */
-    fun onStart() {
-        viewModelScope.launch {
+    /**
+     * Relit tout à chaque retour dans l'app, car l'heure, le jour ou une autorisation ont pu changer,
+     * puis au début de chaque journée tant que l'app reste visible.
+     */
+    suspend fun whileVisible() {
+        while (true) {
             read()
             storage.run { reminders.refresh(this) }
+            // Par petites attentes : l'heure du téléphone ou celle du réglage peut changer entre-temps.
+            do {
+                delay((_state.value.nextDay - reminders.clock()).coerceIn(1_000, 60_000))
+            } while (reminders.clock() < _state.value.nextDay)
         }
+    }
+
+    fun show(tab: Tab) {
+        saved[TAB] = tab
+        _state.update { it.copy(tab = tab) }
     }
 
     fun reload() {
@@ -83,6 +112,8 @@ class AppViewModel(
 
     fun createList(name: String, kind: ListKind, color: String, icon: String) =
         write(onDone = { open(it.id) }) { createList(name, kind, color, icon) }
+
+    fun copyList(id: String, name: String) = write(onDone = { open(it.id) }) { copyList(id, name) }
 
     fun updateList(id: String, name: String, color: String, icon: String) =
         write { updateList(id, name, color, icon) }
@@ -154,6 +185,21 @@ class AppViewModel(
             reminders.dismiss(id)
         }
 
+    fun complete(alert: Alert) =
+        write(optimistic = { it.withoutLate(alert) }) {
+            completeOccurrence(alert.reminderId, alert.occurrence)
+            reminders.dismiss(alert.reminderId, alert.occurrence)
+        }
+
+    fun snooze(alert: Alert) =
+        write(optimistic = { it.withoutLate(alert) }) {
+            snoozeOccurrence(alert.reminderId, alert.occurrence, reminders.snoozeEnd())
+            reminders.dismiss(alert.reminderId, alert.occurrence)
+        }
+
+    fun setDayStart(minutes: Int) =
+        write(optimistic = { it.copy(dayStart = minutes) }) { setDayStart(minutes.toUInt()) }
+
     fun endPermissionStep() = _state.update { it.copy(permissionStep = null) }
 
     fun onNotificationsAnswered() {
@@ -185,7 +231,13 @@ class AppViewModel(
         _state.update(optimistic)
         pendingWrites++
         viewModelScope.launch {
-            val result = attempt { storage.run { block().also { reminders.refresh(this) } } }
+            val result = attempt {
+                storage.run {
+                    // Avant aussi : un rappel créé à l'instant ne doit pas sonner pour une heure déjà passée.
+                    reminders.catchUp(this)
+                    block().also { reminders.refresh(this) }
+                }
+            }
             pendingWrites--
             result.onSuccess(onDone).onFailure {
                 show(Message(it.messageId()))
@@ -199,18 +251,20 @@ class AppViewModel(
         val openId = _state.value.openId
         val result = attempt {
             storage.run {
+                reminders.catchUp(this)
                 val detail = try {
                     openId?.let(::list)
                 } catch (_: StoreException.NotFound) {
                     null
                 }
                 val lists = lists()
-                Triple(lists, detail, reminders.nextDue(this, lists))
+                val dayStart = dayStart().toInt()
+                Snapshot(lists, detail, reminders.nextDue(this, lists), reminders.today(this), dayStart)
             }
         }
         // Une lecture plus ancienne qu'une modification en cours annulerait son affichage.
         if (pendingWrites > 0) return
-        result.onSuccess { (lists, detail, due) ->
+        result.onSuccess { (lists, detail, due, today, dayStart) ->
             if (openId != null && detail == null && _state.value.openId == openId) close()
             _state.update {
                 val current = detail != null && it.openId == openId
@@ -219,6 +273,9 @@ class AppViewModel(
                     detail = if (current) detail else it.detail,
                     loadFailed = false,
                     due = due,
+                    today = today,
+                    dayStart = dayStart,
+                    nextDay = nextDay(reminders.clock(), dayStart),
                     access = AlertAccess(reminders.notificationsAllowed, reminders.exactAllowed),
                 )
             }
@@ -230,6 +287,7 @@ class AppViewModel(
 
     companion object {
         private const val OPEN_ID = "openId"
+        private const val TAB = "tab"
 
         val Factory = viewModelFactory {
             initializer {
@@ -248,6 +306,24 @@ private fun Throwable.messageId() = when (this) {
     is StoreException.EmptyText -> R.string.error_empty
     else -> R.string.error_storage
 }
+
+/** Une lecture complète de la base. */
+private data class Snapshot(
+    val lists: List<ListSummary>,
+    val detail: ListDetail?,
+    val due: Map<String, Due>,
+    val today: Today,
+    val dayStart: Int,
+)
+
+private fun nextDay(now: Long, dayStart: Int): Long {
+    val zone = ZoneId.systemDefault()
+    val local = Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime()
+    val start = local.toLocalDate().atTime(LocalTime.MIDNIGHT.plusMinutes(dayStart.toLong()))
+    return (if (start > local) start else start.plusDays(1)).atZone(zone).toInstant().toEpochMilli()
+}
+
+private fun UiState.withoutLate(alert: Alert) = copy(today = today?.let { it.copy(late = it.late - alert) })
 
 private fun UiState.withItems(change: (List<Item>) -> List<Item>) =
     copy(detail = detail?.let { it.copy(items = change(it.items)) })

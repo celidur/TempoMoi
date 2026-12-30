@@ -3,19 +3,21 @@ package com.celidur.tempomoi
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,10 +60,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
@@ -68,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import uniffi.tempomoi_ffi.Item
+import uniffi.tempomoi_ffi.ListKind
 import uniffi.tempomoi_ffi.ListSummary
 
 /** `items` vaut `null` pendant la première lecture. */
@@ -81,6 +88,8 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, state: UiState, model: 
     val (done, open) = remember(items) { items.orEmpty().partition(Item::checked) }
     val reorder = rememberReorderState(open, Item::id, model::moveItem)
     val color = accent(list.color)
+    val template = list.kind == ListKind.TEMPLATE
+    var copying by rememberSaveable { mutableStateOf(false) }
 
     // Montre l'élément qui vient d'être ajouté.
     var added by remember { mutableStateOf(false) }
@@ -91,41 +100,47 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, state: UiState, model: 
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            list.name,
-                            Modifier.semantics { heading() },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
                             Text(
-                                progressText(list),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
+                                list.name,
+                                Modifier.semantics { heading() },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleLarge,
                             )
-                            state.due[list.id]?.let { DueLabel(it) }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    progressText(list),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                state.due[list.id]?.let { DueLabel(it) }
+                            }
                         }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(model::close) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-                },
-                actions = {
-                    ListMenu(
-                        stringResource(R.string.options),
-                        onEdit = { editingList = true },
-                        onReminder = { reminding = ReminderTarget(list.id, null, list.name) },
-                        onDelete = { model.deleteList(list.id) },
-                    )
-                },
-            )
+                    },
+                    navigationIcon = {
+                        IconButton(model::close) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+                    },
+                    actions = {
+                        ListMenu(
+                            stringResource(R.string.options),
+                            onEdit = { editingList = true },
+                            onReminder = { reminding = ReminderTarget(list.id, null, list.name) },
+                            onDelete = { model.deleteList(list.id) },
+                        )
+                    },
+                )
+                if (template && !items.isNullOrEmpty()) Button(
+                    { copying = true },
+                    Modifier.readableWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                ) { Text(stringResource(R.string.use_template)) }
+            }
         },
         bottomBar = {
             AddBar(color) { text, onFailure ->
@@ -147,6 +162,7 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, state: UiState, model: 
                     item,
                     state.due[item.id],
                     color,
+                    template,
                     lifted = dragged,
                     onEdit = { editingItem = item.id },
                     model = model,
@@ -157,7 +173,17 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, state: UiState, model: 
                     actions = moveActions(index, open.size) { model.moveItem(item.id, it) },
                 )
             }
-            if (done.isNotEmpty()) item("done") {
+            if (open.isNotEmpty() && !template) item("hint") {
+                Text(
+                    stringResource(R.string.long_press_hint),
+                    // TalkBack annonce déjà le geste sur chaque ligne.
+                    Modifier.animateItem().padding(horizontal = 16.dp, vertical = 8.dp).clearAndSetSemantics {},
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            // Un modèle n'a pas de cases, même si le cœur en garde d'anciennes.
+            if (done.isNotEmpty() && !template) item("done") {
                 Row(
                     Modifier.animateItem().padding(start = 16.dp, top = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -172,17 +198,28 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, state: UiState, model: 
                 }
             }
             items(done, Item::id) { item ->
-                ItemRow(item, null, color, onEdit = { editingItem = item.id }, model = model, modifier = Modifier.animateItem())
+                ItemRow(
+                    item,
+                    // Dans une routine, un élément coché sonnera de nouveau après la remise à zéro.
+                    state.due[item.id],
+                    color,
+                    template,
+                    onEdit = { editingItem = item.id },
+                    model = model,
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     }
 
+    if (copying) CopySheet(list, model) { copying = false }
     if (editingList) ListSheet(list, model) { editingList = false }
     items?.find { it.id == editingItem }?.let { item ->
         ItemSheet(
             item,
             state.due[item.id],
-            model,
+            canRemind = !item.checked || list.kind == ListKind.ROUTINE,
+            model = model,
             onReminder = { reminding = ReminderTarget(list.id, item.id, item.text) },
         ) { editingItem = null }
     }
@@ -194,6 +231,7 @@ private fun ItemRow(
     item: Item,
     due: Due?,
     color: Color,
+    template: Boolean,
     onEdit: () -> Unit,
     model: AppViewModel,
     modifier: Modifier,
@@ -221,30 +259,47 @@ private fun ItemRow(
     ) {
         Surface(color = MaterialTheme.colorScheme.background, shadowElevation = elevation) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    item.checked,
-                    { model.setChecked(item.id, it) },
-                    Modifier.size(48.dp).semantics { contentDescription = item.text },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = color,
-                        checkmarkColor = MaterialTheme.colorScheme.background,
-                    ),
-                )
+                val edit = stringResource(R.string.edit)
+                val toggle = stringResource(if (item.checked) R.string.uncheck else R.string.check)
                 Row(
                     Modifier
                         .weight(1f)
                         .heightIn(min = 56.dp)
-                        .clickable(onClickLabel = stringResource(R.string.edit), onClick = onEdit)
+                        .then(
+                            if (template) Modifier.clickable(onClickLabel = edit, onClick = onEdit)
+                            else Modifier
+                                .combinedClickable(
+                                    onClickLabel = toggle,
+                                    role = Role.Checkbox,
+                                    onLongClickLabel = edit,
+                                    onLongClick = onEdit,
+                                    onClick = { model.setChecked(item.id, !item.checked) },
+                                )
+                                .semantics { toggleableState = ToggleableState(item.checked) },
+                        )
                         .semantics { customActions = actions + delete }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val checked = item.checked && !template
+                    Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                        if (template) Box(Modifier.size(8.dp).background(color, CircleShape))
+                        else Checkbox(
+                            item.checked,
+                            // Toute la ligne coche.
+                            onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = color,
+                                checkmarkColor = MaterialTheme.colorScheme.background,
+                            ),
+                        )
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(
                             item.text,
-                            color = if (item.checked) muted else MaterialTheme.colorScheme.onBackground,
-                            textDecoration = if (item.checked) TextDecoration.LineThrough else null,
+                            color = if (checked) muted else MaterialTheme.colorScheme.onBackground,
+                            textDecoration = if (checked) TextDecoration.LineThrough else null,
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         item.note?.let {
