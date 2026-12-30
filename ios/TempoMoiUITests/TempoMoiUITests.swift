@@ -81,8 +81,7 @@ final class TempoMoiUITests: XCTestCase {
         createList("Courses", in: app)
         addItems(["Lait"], in: app)
 
-        row("Lait", "À faire", in: app).swipeLeft()
-        app.buttons["Modifier"].firstMatch.tap()
+        app.buttons["Modifier : Lait"].tap()
         let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
         XCTAssert(link.waitForExistence(timeout: 5))
         attachScreenshot("edition-element")

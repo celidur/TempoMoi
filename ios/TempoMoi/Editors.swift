@@ -129,8 +129,6 @@ struct ItemEditor: View {
             model.updateItem(id: item.id, text: text, quantity: quantity, note: note)
         } fields: {
             Section("Texte") { TextField("Texte", text: $text) }
-            Section("Quantité") { TextField("Facultative", text: $quantity) }
-            Section("Note") { TextField("Facultative", text: $note, axis: .vertical).lineLimit(3...8) }
             // Le rappel d'un élément coché ne sonne plus, sauf dans une routine, qui revient.
             if !item.checked || model.lists?.first(where: { $0.id == item.listId })?.kind == .routine {
                 let target = ReminderTarget(listID: item.listId, itemID: item.id)
@@ -144,6 +142,8 @@ struct ItemEditor: View {
                     }
                 }
             }
+            Section("Quantité") { TextField("Facultative", text: $quantity) }
+            Section("Note") { TextField("Facultative", text: $note, axis: .vertical).lineLimit(3...8) }
         }
     }
 }

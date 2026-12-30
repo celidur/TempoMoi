@@ -99,8 +99,24 @@ struct ListDetailView: View {
 
     private func rows(_ items: [Item], color: Color) -> some DynamicViewContent {
         ForEach(items) { item in
-            ItemRow(item: item, isTemplate: isTemplate, color: color, reminder: reminder(of: item)) {
-                if isTemplate { model.sheet = .item(item) } else { model.toggle(item) }
+            HStack(spacing: 4) {
+                ItemRow(item: item, isTemplate: isTemplate, color: color, reminder: reminder(of: item)) {
+                    if isTemplate { model.sheet = .item(item) } else { model.toggle(item) }
+                }
+                if !isTemplate {
+                    Button { model.sheet = .item(item) } label: {
+                        Image(systemName: "info.circle")
+                            .font(.title3)
+                            .foregroundStyle(color)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Modifier : \(item.text)")
+                    // Garde 44 points à toucher sans agrandir la ligne.
+                    .padding(.vertical, -11)
+                    .padding(.trailing, -12)
+                }
             }
                 .rowActions(edit: { model.sheet = .item(item) }, delete: { model.deleteItem(item) })
         }
