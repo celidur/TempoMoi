@@ -320,7 +320,9 @@ final class AppModel {
     func setReminder(_ draft: ReminderDraft, for target: ReminderTarget) -> Task<Reminder?, Never> {
         let (startsAt, rule, alarm) = (draft.startsAt, draft.repeat, draft.alarm)
         return perform {
-            try $0.setReminder(listId: target.listID, itemId: target.itemID, startsAt: startsAt, repeat: rule, alarm: alarm)
+            try $0.setReminder(
+                listId: target.listID, itemId: target.itemID, startsAt: startsAt, repeat: rule, alarm: alarm
+            )
         }
     }
 

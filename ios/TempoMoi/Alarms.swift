@@ -5,10 +5,10 @@ import SwiftUI
 
 /// Vraies alarmes d'iOS 26, qui sonnent même en silencieux.
 /// Pas de compte à rebours, donc pas besoin d'extension widget.
+/// Hors du fil d’affichage : chaque appel à AlarmKit interroge un autre processus.
 @available(iOS 26.0, *)
-@MainActor
 enum Alarms {
-    private nonisolated struct Metadata: AlarmMetadata {}
+    private struct Metadata: AlarmMetadata {}
 
     static func requestAuthorization() async -> Bool {
         (try? await AlarmManager.shared.requestAuthorization()) == .authorized
