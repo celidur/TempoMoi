@@ -117,7 +117,6 @@
     "Maison": {},
     "Modifier": {},
     "Modifier la liste": {},
-    "Modifier l’élément": {},
     "Modèle": {},
     "Nom": {},
     "Note": {},
@@ -160,6 +159,7 @@
     "« %@ » supprimé": {},
     "« %@ » supprimée": {},
     "À faire": {},
+    "Élément": {},
     "Étoile": {}
   },
   "version": "1.0"

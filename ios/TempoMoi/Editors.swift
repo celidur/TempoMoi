@@ -24,7 +24,7 @@ struct ListEditor: View {
 
     var body: some View {
         EditorForm(
-            title: list == nil ? "Nouvelle liste" : "Modifier la liste",
+            title: list == nil ? "Nouvelle liste" : "Liste",
             action: list == nil ? "Créer" : "Enregistrer",
             canSave: !name.isBlank,
             save: save
@@ -125,7 +125,7 @@ struct ItemEditor: View {
     }
 
     var body: some View {
-        EditorForm(title: "Modifier l’élément", action: "Enregistrer", canSave: !text.isBlank) {
+        EditorForm(title: "Élément", action: "Enregistrer", canSave: !text.isBlank) {
             model.updateItem(id: item.id, text: text, quantity: quantity, note: note)
         } fields: {
             Section("Texte") { TextField("Texte", text: $text) }

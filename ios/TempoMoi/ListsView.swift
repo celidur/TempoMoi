@@ -107,6 +107,8 @@ extension View {
     func rowActions(edit: @escaping () -> Void, delete: @escaping () -> Void) -> some View {
         swipeActions {
             Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
+                // La couleur de la liste remplacerait le rouge du système.
+                .tint(.red)
             Button("Modifier", systemImage: "pencil", action: edit).tint(.gray)
         }
     }
