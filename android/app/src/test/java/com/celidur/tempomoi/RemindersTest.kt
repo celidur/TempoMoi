@@ -115,6 +115,10 @@ class RemindersTest {
 
     /** Une liste « Courses » avec « Lait », et son rappel. */
     private fun milk(at: LocalDateTime, repeat: Repeat = Repeat.Never, alarm: Boolean = false): Pair<String, String> {
+        // L'app programme aussi ses alarmes au démarrage : en retard, elle pourrait les reposer après `shutDown`.
+        val model = ViewModelProvider(ui.activity)[AppViewModel::class.java]
+        await("démarrage") { model.state.value.lists != null }
+        ui.waitForIdle()
         val ids = core {
             val list = createList("Courses", ListKind.SIMPLE, "green", "cart")
             val item = addItem(list.id, "Lait", null)
@@ -506,7 +510,8 @@ class RemindersTest {
         shutDown()
         advance(3 * 24 * 60)
         app.sendBroadcast(Intent(Intent.ACTION_BOOT_COMPLETED))
-        await("rattrapage") { shown.size == 1 && alarms.size == 60 }
+        await("notification") { shown.size == 1 }
+        await("alarmes") { alarms.size == 60 }
     }
 
     @Test
