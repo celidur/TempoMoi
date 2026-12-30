@@ -2,6 +2,7 @@ package com.celidur.tempomoi
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -179,10 +180,12 @@ fun MapCard(map: GameMap, companion: Pet?, onAdvance: () -> Unit) = Surface(
     MaterialTheme.colorScheme.surfaceContainer,
 ) {
     val zone = map.zone.toInt()
+    val dark = isSystemInDarkTheme()
     val color = companion?.let { accent(it.color) } ?: accent("blue")
     Column {
         Canvas(Modifier.fillMaxWidth().aspectRatio(320f / 150).clipToBounds().clearAndSetSemantics {}) {
             scale(size.width / 320, Offset.Zero) { drawZone(map, companion, color) }
+            if (dark) drawRect(Color.Black, alpha = 0.25f)
         }
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
             Text(zoneName(zone), style = MaterialTheme.typography.titleMedium)
@@ -219,6 +222,16 @@ fun MapCard(map: GameMap, companion: Pet?, onAdvance: () -> Unit) = Surface(
     }
 }
 
+/** Bord du sol, le même que dans `drawZone`. */
+private fun groundAt(x: Float): Float {
+    val t = x % 160 / 160
+    val (from, bend, to) = if (x < 160) Triple(84f, 66f, 82f) else Triple(82f, 98f, 78f)
+    return (1 - t) * (1 - t) * from + 2 * t * (1 - t) * bend + t * t * to
+}
+
+/** Un décor large s'enfonce plus : le sol, dessiné devant, est en pente. */
+private val sinking = listOf(3f, 8f, 6f, 14f, 14f, 8f)
+
 /** Dessin de 320 sur 150. Les mêmes formes que sur iPhone. */
 private fun DrawScope.drawZone(map: GameMap, companion: Pet?, color: Color) {
     val zone = map.zone.toInt().coerceAtMost(zoneColors.lastIndex)
@@ -226,7 +239,7 @@ private fun DrawScope.drawZone(map: GameMap, companion: Pet?, color: Color) {
     val far = mix(base, ink, 0.18f)
     val near = mix(base, ink, 0.32f)
     drawRect(mix(base, Color.White, 0.55f), size = Size(320f, 150f))
-    for (i in 0..5) drawScenery(zone, 20f + 58 * i, if (i % 2 == 0) 84f else 78f, far)
+    for (i in 0..5) drawScenery(zone, 20f + 58 * i, groundAt(20f + 58 * i) + sinking[zone], far)
     drawPath(
         Path().apply {
             moveTo(0f, 84f); quadraticTo(80f, 66f, 160f, 82f); quadraticTo(240f, 98f, 320f, 78f)
