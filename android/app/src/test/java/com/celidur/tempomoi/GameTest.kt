@@ -61,6 +61,8 @@ class GameTest {
 
     /** L'écran du jeu ne compose que ce qui est visible. */
     private fun reveal(matcher: SemanticsMatcher) {
+        // L'écran peut encore être en train de s'ouvrir.
+        ui.waitUntilExactlyOneExists(hasScrollToNodeAction(), 5_000)
         ui.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
     }
 
