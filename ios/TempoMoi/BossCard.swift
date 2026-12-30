@@ -84,6 +84,24 @@ struct BossCard: View {
     }
 }
 
+/// N'existe que pendant son envol : un texte transparent resterait lu et signalé par les outils d'accessibilité.
+private struct FlyingHit: View {
+    let ended: () -> Void
+    @State private var progress = 0.0
+
+    var body: some View {
+        Text(verbatim: "−1")
+            .font(.title2.bold())
+            .foregroundStyle(ListColor.red.color)
+            .offset(y: -28 * progress)
+            .opacity(1 - progress)
+            .accessibilityHidden(true)
+            .onAppear {
+                withAnimation(.linear(duration: 0.9)) { progress = 1 } completion: { ended() }
+            }
+    }
+}
+
 /// Tremble quand une tâche de plus est faite, même si elle l'a été sur un autre écran.
 private struct BossFigure: View {
     let boss: Boss
@@ -94,6 +112,8 @@ private struct BossFigure: View {
     @State private var seen: Int?
     @State private var visible = false
     @State private var strikes = 0
+    /// Coup dont le « −1 » s'envole.
+    @State private var hit: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -111,16 +131,11 @@ private struct BossFigure: View {
             LinearKeyframe(0, duration: 0.12)
         }
         .overlay(alignment: .topTrailing) {
-            Text(verbatim: "−1")
-                .font(.title2.bold())
-                .foregroundStyle(ListColor.red.color)
-                .keyframeAnimator(initialValue: 1.0, trigger: strikes) { text, progress in
-                    text.offset(y: -28 * progress).opacity(1 - progress)
-                } keyframes: { _ in
-                    MoveKeyframe(0)
-                    LinearKeyframe(1, duration: 0.9)
-                }
-                .accessibilityHidden(true)
+            if let hit {
+                FlyingHit { if self.hit == hit { self.hit = nil } }
+                    .id(hit)
+                    .transition(.identity)
+            }
         }
         .onAppear {
             visible = true
@@ -132,7 +147,10 @@ private struct BossFigure: View {
 
     private func strike() {
         guard visible else { return }
-        if let seen, done > seen, !reduceMotion { strikes += 1 }
+        if let seen, done > seen, !reduceMotion {
+            strikes += 1
+            hit = strikes
+        }
         seen = done
     }
 
