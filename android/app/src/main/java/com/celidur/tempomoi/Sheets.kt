@@ -84,20 +84,7 @@ fun ListSheet(list: ListSummary?, state: UiState, model: AppViewModel, onDismiss
                 FilterChip(it == kind, { kind = it }, { Text(stringResource(it.style.label)) })
             }
         }
-        Choices(R.string.color) {
-            listColors.forEach { (key, option) ->
-                Swatch(key == color, stringResource(option.label), { pickedColor = key }) {
-                    Box(Modifier.size(32.dp).background(accent(key), CircleShape), contentAlignment = Alignment.Center) {
-                        if (key == color) Icon(
-                            painterResource(R.drawable.ic_check),
-                            null,
-                            Modifier.size(20.dp),
-                            MaterialTheme.colorScheme.background,
-                        )
-                    }
-                }
-            }
-        }
+        ColorChoices(color) { pickedColor = it }
         Choices(R.string.icon, perRow = 4) {
             listIcons.forEach { (key, option) ->
                 val selected = key == icon
@@ -206,6 +193,22 @@ fun Choices(label: Int, spacing: Int = 0, perRow: Int = Int.MAX_VALUE, content: 
         FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(spacing.dp), maxItemsInEachRow = perRow) { content() }
     }
 }
+
+@Composable
+fun ColorChoices(selected: String, onPick: (String) -> Unit) = Choices(R.string.color) {
+        listColors.forEach { (key, option) ->
+            Swatch(key == selected, stringResource(option.label), { onPick(key) }) {
+                Box(Modifier.size(32.dp).background(accent(key), CircleShape), contentAlignment = Alignment.Center) {
+                    if (key == selected) Icon(
+                        painterResource(R.drawable.ic_check),
+                        null,
+                        Modifier.size(20.dp),
+                        MaterialTheme.colorScheme.background,
+                    )
+                }
+            }
+        }
+    }
 
 @Composable
 private fun Swatch(selected: Boolean, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {

@@ -47,25 +47,13 @@ struct ListEditor: View {
                 }
             }
             Section("Couleur") {
-                choices(ListColor.allCases) { choice in
-                    let selected = choice == ListColor(name: color)
-                    Button {
-                        color = choice.rawValue
-                        styleChosen = true
-                    } label: {
-                        Circle()
-                            .fill(choice.color)
-                            .padding(5)
-                            .overlay { if selected { Circle().strokeBorder(choice.color, lineWidth: 2) } }
-                            .frame(width: 44, height: 44)
-                            .contentShape(.rect)
-                    }
-                    .accessibilityLabel(Text(choice.label))
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                ColorChoices(selected: color) {
+                    color = $0
+                    styleChosen = true
                 }
             }
             Section("Icône") {
-                choices(ListIcon.allCases) { choice in
+                ChoiceGrid(all: ListIcon.allCases) { choice in
                     let selected = choice == ListIcon(name: icon)
                     let tint = ListColor(name: color).color
                     Button {
@@ -103,17 +91,6 @@ struct ListEditor: View {
         }
     }
 
-    private func choices<Choice: Identifiable>(
-        _ all: [Choice],
-        @ViewBuilder button: @escaping (Choice) -> some View
-    ) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 8) {
-            ForEach(all) { button($0) }
-        }
-        // Sans style, une ligne de formulaire déclenche tous ses boutons à la fois.
-        .buttonStyle(.plain)
-    }
-
     private func save() {
         if let list {
             let changed = inGame != model.inGame.contains(list.id)
@@ -121,6 +98,40 @@ struct ListEditor: View {
         } else {
             model.createList(name: name, kind: kind, color: color, icon: icon)
         }
+    }
+}
+
+struct ColorChoices: View {
+    let selected: String
+    let pick: (String) -> Void
+
+    var body: some View {
+        ChoiceGrid(all: ListColor.allCases) { choice in
+            let selected = choice == ListColor(name: self.selected)
+            Button { pick(choice.rawValue) } label: {
+                Circle()
+                    .fill(choice.color)
+                    .padding(5)
+                    .overlay { if selected { Circle().strokeBorder(choice.color, lineWidth: 2) } }
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel(Text(choice.label))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+    }
+}
+
+private struct ChoiceGrid<Choice: Identifiable, Content: View>: View {
+    let all: [Choice]
+    @ViewBuilder let button: (Choice) -> Content
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 8) {
+            ForEach(all) { button($0) }
+        }
+        // Sans style, une ligne de formulaire déclenche tous ses boutons à la fois.
+        .buttonStyle(.plain)
     }
 }
 

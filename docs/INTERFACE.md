@@ -148,6 +148,40 @@ Désactivé par défaut : sans lui, rien ne change à l'écran. Les règles, les
 - Le boss mange 15 points par tâche manquante à la fin de la journée, pour trois jours au plus après une absence. Le jour où le jeu est activé ne coûte rien.
 - Une journée du jeu commence à `day_start`, comme les routines.
 
+### Personnalisation
+
+Chaque partie se désactive seule ; son champ de `Game` vaut alors `None` et rien ne s'affiche.
+
+| Réglage | Par défaut | Effet |
+| --- | --- | --- |
+| `goal` | 3 (1 à 20) | Tâches pour battre le boss |
+| `boss`, `losses` | oui | Boss du jour, points mangés |
+| `loot` | oui | Un boss battu sur cinq laisse un butin, jamais le jour de l'activation |
+| `map`, `step_cost` | oui, 200 (50 à 500) | Carte et prix d'un pas |
+| `guardians` | oui | Gardien sur la dernière case d'une zone |
+| `stronger` | oui | Boss plus fort à chaque zone, dès le lendemain, trois niveaux au plus |
+| `focus`, `focus_minutes` | oui, 25 (5 à 60) | Séance de concentration |
+| `companion` | oui | Compagnon et son équipement |
+| `rewards`, `study` | oui | Récompenses, grosses journées d'étude |
+
+### Carte, butins, concentration, compagnon
+
+- **Carte** : `advance` achète un pas, `undo_advance` l'annule. Une zone a cinq cases ; après les six zones nommées viennent les étages du château. Le boss ne fait jamais avancer.
+- **Gardien** : il perd une vie par tâche faite depuis l'arrivée sur sa case, sur autant de jours qu'il faut : `5 × (goal + zone)`, zone 5 au plus. Il garde 150 points, et 50 de plus par zone.
+- **Boss plus fort** : par niveau, une tâche, 10 points de butin et 5 points de morsure en plus.
+- **Butins** : trésor (les points du boss doublés), bouclier (évite la prochaine morsure), potion (une tâche de moins le lendemain). Le tirage ne dépend que de la date : décocher puis recocher ne le change pas.
+- **Concentration** : `start_focus` renvoie la fin ; l'app programme une notification à cette heure et relit `game`, qui donne alors deux points toutes les cinq minutes. `cancel_focus` ne donne rien.
+- **Compagnon** : œuf, petit après 10 tâches, grand après 100. Un nom vide s'affiche « Compagnon ». Équipement : lunettes 100, chapeau 150, cape 300, épée 500, couronne 800. Chapeau et couronne ne se portent pas ensemble.
+
+| `zone` | Nom | Couleur |
+| --- | --- | --- |
+| 0 | Prairie des Débuts | #9BDB6E |
+| 1 | Forêt des Distractions | #3F9B5C |
+| 2 | Marais de la Flemme | #5F8F86 |
+| 3 | Montagnes du Report | #A9B6D6 |
+| 4 | Volcan du Dernier Moment | #D9552F |
+| 5 | Château de la Procrastination | #4B3B7C |
+
 ### Ce qui compte
 
 | Liste | Par défaut | Avec le réglage inversé |
@@ -160,9 +194,10 @@ Le réglage (`list_in_game`, `set_list_in_game`) est un interrupteur dans la mod
 
 ### Écrans
 
-1. **Réglages** : « Mode jeu », puis, s'il est activé, « Boss du jour », « Perdre des points », « Récompenses », « Grosses journées d'étude » et le nombre de tâches par jour (`goal`, de 1 à 20).
+1. **Réglages** : « Mode jeu », puis, s'il est activé, un réglage par partie du jeu (voir « Personnalisation »).
 2. **Aujourd'hui** : carte du boss en haut, avec son nom, sa vie, les tâches restantes et les points menacés (`threat`). La toucher ouvre l'onglet « Jeu ». La même carte, plus petite, est en haut d'une liste qui compte en entier.
-3. **Jeu** : troisième onglet, présent seulement si le jeu est activé. Points, boss, journée d'étude, récompenses.
+3. **Jeu** : troisième onglet, présent seulement si le jeu est activé. Compagnon et points, boss, carte, concentration, journée d'étude, récompenses.
+4. **Compagnon** : feuille ouverte en touchant le compagnon. Nom, couleur, équipement.
 
 - Quand `done_today` augmente, le boss tremble et « −1 » s'envole. Sans animation si le système les réduit.
 - `bite` s'affiche dans « Aujourd'hui » jusqu'à ce que « Compris » appelle `dismiss_bite`.

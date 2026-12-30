@@ -247,9 +247,31 @@ final class TempoMoiUITests: XCTestCase {
         // Laisse finir le coup porté au boss : un texte qui s'efface manque de contraste.
         Thread.sleep(forTimeInterval: 2)
         try inspectInBothAppearances("jeu", in: app)
-        app.buttons["Prendre : Un épisode de série, 60 points"].tap()
-        XCTAssert(app.staticTexts["10 points"].waitForExistence(timeout: 5))
+
+        app.buttons["Modifier : Compagnon"].tap()
+        let name = app.textFields["Nom"]
+        XCTAssert(name.waitForExistence(timeout: 5))
+        try inspectInBothAppearances("jeu-compagnon", in: app)
+        name.tap()
+        name.typeText("Pixel")
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(app.staticTexts["Pixel"].waitForExistence(timeout: 5))
+
+        scroll(to: app.buttons["Avancer, 200 points"], in: app)
+        try inspectInBothAppearances("jeu-carte", in: app)
+        let reward = app.buttons["Prendre : Un épisode de série, 60 points"]
+        scroll(to: reward, in: app)
+        reward.tap()
+        // Les points sont tout en haut, et la liste ne garde que ce qui est à l'écran.
+        let points = app.staticTexts["10 points"]
+        for _ in 0..<6 where !points.exists { app.swipeDown() }
+        XCTAssert(points.waitForExistence(timeout: 5))
         attachScreenshot("jeu-recompense")
+    }
+
+    private func scroll(to element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssert(element.isHittable)
     }
 
     /// Va jusqu'à la vraie alarme du système : « Plus tard » doit la reporter sans ouvrir l'app.

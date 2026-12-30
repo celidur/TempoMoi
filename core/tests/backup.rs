@@ -31,7 +31,7 @@ fn filled() -> (Store, String, [String; 2]) {
 }
 
 fn play(store: &mut Store) {
-    let settings = GameSettings { enabled: true, boss: true, losses: true, rewards: true, study: true, goal: 5 };
+    let settings = GameSettings { enabled: true, goal: 5, focus_minutes: 40, ..Default::default() };
     store.set_game_settings(settings, PARIS, millis()).unwrap();
 }
 
@@ -156,10 +156,26 @@ fn a_bad_file_changes_nothing() {
         let bad = good.replace(from, to);
         assert!(matches!(other.import_backup(&bad), Err(Error::InvalidBackup)), "{to}");
     }
-    let newer = good.replace("\"version\": 1", "\"version\": 2");
+    let newer = good.replace("\"version\": 2", "\"version\": 3");
     assert!(matches!(other.import_backup(&newer), Err(Error::NewerBackup)));
     assert!(other.lists().unwrap().is_empty());
     assert_eq!(other.import_backup(&format!("\u{feff}{good}")).unwrap().lists, 1);
+}
+
+/// Un fichier d'avant la carte : les réglages qui n'existaient pas prennent leur valeur par défaut.
+#[test]
+fn the_first_format_is_still_read() {
+    let (mut store, _, _) = filled();
+    let chosen = GameSettings { enabled: true, goal: 5, ..Default::default() };
+    store.set_game_settings(GameSettings { map: false, ..chosen }, PARIS, millis()).unwrap();
+    let mut file: serde_json::Value = serde_json::from_str(&store.export_backup().unwrap()).unwrap();
+    file["version"] = 1.into();
+    let game = file["game"].as_object_mut().unwrap();
+    let old = ["enabled", "boss", "losses", "rewards", "study", "goal", "dates", "points", "prizes"];
+    game.retain(|key, _| old.contains(&key.as_str()));
+    let mut other = empty();
+    assert!(other.import_backup(&file.to_string()).unwrap().game);
+    assert_eq!(other.game_settings().unwrap(), chosen);
 }
 
 /// `cargo test --release -p tempomoi-core --test backup -- --ignored --nocapture`

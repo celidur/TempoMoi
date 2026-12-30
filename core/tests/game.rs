@@ -1,5 +1,5 @@
 use jiff::{Timestamp, ToSpan, tz::TimeZone};
-use tempomoi_core::{Bite, Error, GameSettings, ListKind, Repeat, Store};
+use tempomoi_core::{Bite, Error, Game, GameSettings, Guardian, ListKind, Loot, Repeat, Store};
 
 const PARIS: &str = "Europe/Paris";
 
@@ -21,7 +21,8 @@ fn playing(day: i64) -> (Store, String, Vec<String>) {
     let mut store = Store::open_in_memory().unwrap();
     let list = store.create_list("Matin", ListKind::Routine, "orange", "sun").unwrap().id;
     let items = (0..5).map(|i| store.add_item(&list, &format!("Tâche {i}"), None).unwrap().id).collect();
-    change(&mut store, day, |s| s.enabled = true);
+    // Les butins dépendent de la date : ils ont leur propre test, à des dates fixes.
+    change(&mut store, day, |s| (s.enabled, s.loot) = (true, false));
     (store, list, items)
 }
 
@@ -220,4 +221,161 @@ fn done_counts_once_from_a_notification() {
     assert_eq!(points(&mut store, 0), 70);
     store.set_checked(&items[0], false).unwrap();
     assert_eq!(points(&mut store, 0), 20);
+}
+
+/// Une partie avec beaucoup de points, sans boss, et de quoi en gagner d'autres.
+fn rich() -> (Store, Vec<String>) {
+    let (mut store, list, _) = playing(0);
+    change(&mut store, 0, |s| (s.boss, s.goal) = (false, 1));
+    let items: Vec<_> = (0..130).map(|i| store.add_item(&list, &format!("Rang {i}"), None).unwrap().id).collect();
+    check(&mut store, &items[..100]);
+    (store, items[100..].to_vec())
+}
+
+fn live() -> i64 {
+    Timestamp::now().as_millisecond()
+}
+
+fn game(store: &mut Store) -> Game {
+    store.game(PARIS, live()).unwrap()
+}
+
+#[test]
+fn points_buy_steps_until_the_guardian() {
+    let (mut store, items) = rich();
+    change(&mut store, 0, |s| s.step_cost = 50);
+    assert!(matches!(store.undo_advance(), Err(Error::InvalidGame)));
+    store.advance(PARIS, live()).unwrap();
+    assert_eq!(game(&mut store).points, 950);
+    store.undo_advance().unwrap();
+    assert_eq!(game(&mut store).points, 1000);
+
+    for _ in 0..4 {
+        store.advance(PARIS, live()).unwrap();
+    }
+    let map = game(&mut store).map.unwrap();
+    assert_eq!((map.zone, map.step, map.can_advance), (0, 4, false));
+    assert_eq!(map.guardian, Some(Guardian { left: 5, life: 5, reward: 150 }));
+    assert!(matches!(store.advance(PARIS, live()), Err(Error::InvalidGame)));
+
+    check(&mut store, &items[..5]);
+    let now = game(&mut store);
+    assert_eq!((now.points, now.map.unwrap().can_advance), (1000, true));
+    store.set_checked(&items[0], false).unwrap();
+    let now = game(&mut store);
+    assert_eq!((now.points, now.map.unwrap().guardian.unwrap().left), (840, 1));
+    check(&mut store, &items[..1]);
+    game(&mut store);
+    assert!(matches!(store.undo_advance(), Err(Error::InvalidGame)));
+
+    store.advance(PARIS, live()).unwrap();
+    let map = game(&mut store).map.unwrap();
+    assert_eq!((map.zone, map.step, map.guardian), (1, 0, None));
+}
+
+#[test]
+fn bosses_grow_the_day_after_a_new_zone() {
+    let (mut store, _) = rich();
+    change(&mut store, 0, |s| (s.boss, s.goal, s.step_cost, s.guardians) = (true, 3, 50, false));
+    for _ in 0..5 {
+        store.advance(PARIS, live()).unwrap();
+    }
+    assert_eq!(game(&mut store).goal_today, 3);
+    let tomorrow = store.game(PARIS, noon(1)).unwrap();
+    assert_eq!((tomorrow.goal_today, tomorrow.threat), (4, 80));
+    change(&mut store, 1, |s| s.stronger = false);
+    assert_eq!(store.game(PARIS, noon(1)).unwrap().goal_today, 3);
+    change(&mut store, 1, |s| s.map = false);
+    assert!(store.game(PARIS, noon(1)).unwrap().map.is_none());
+    assert!(matches!(store.advance(PARIS, noon(1)), Err(Error::InvalidGame)));
+}
+
+#[test]
+fn a_focus_session_pays_only_at_the_end() {
+    let (mut store, _, _) = playing(0);
+    let end = store.start_focus(PARIS, noon(0)).unwrap();
+    assert_eq!(end, noon(0) + 25 * 60_000);
+    assert!(matches!(store.start_focus(PARIS, noon(0)), Err(Error::InvalidGame)));
+    // Changer la durée ne change pas la séance en cours.
+    change(&mut store, 0, |s| s.focus_minutes = 60);
+    let running = store.game(PARIS, end - 1).unwrap();
+    assert_eq!((running.points, running.focus.unwrap().ends_at), (0, Some(end)));
+    let done = store.game(PARIS, end).unwrap();
+    assert_eq!((done.points, done.done_today), (10, 0));
+    let focus = done.focus.unwrap();
+    assert_eq!((focus.ends_at, focus.done_today, focus.points), (None, 1, 24));
+
+    store.start_focus(PARIS, end).unwrap();
+    store.cancel_focus().unwrap();
+    assert_eq!(points(&mut store, 0), 10);
+}
+
+#[test]
+fn the_companion_can_be_named_dressed_and_grows() {
+    let (mut store, _, _) = playing(0);
+    let egg = game(&mut store).companion.unwrap();
+    assert_eq!((egg.name.as_str(), egg.color.as_str(), egg.stage, egg.next_stage), ("", "blue", 0, Some(10)));
+    assert!(matches!(store.buy_gear("hat", PARIS, live()), Err(Error::NotEnoughPoints)));
+    assert!(matches!(store.buy_gear("moto", PARIS, live()), Err(Error::NotFound)));
+
+    let (mut store, _) = rich();
+    store.set_companion(" Pixel ", "purple").unwrap();
+    assert!(matches!(store.set_companion("Pixel", "rose"), Err(Error::InvalidGame)));
+    assert!(matches!(store.set_companion(&"a".repeat(21), "blue"), Err(Error::InvalidGame)));
+    store.buy_gear("hat", PARIS, live()).unwrap();
+    assert!(matches!(store.buy_gear("hat", PARIS, live()), Err(Error::InvalidGame)));
+    store.buy_gear("crown", PARIS, live()).unwrap();
+    let now = game(&mut store);
+    let companion = now.companion.unwrap();
+    let worn: Vec<_> = companion.gear.iter().filter(|g| g.worn).map(|g| g.id.as_str()).collect();
+    assert_eq!((now.points, worn), (50, vec!["crown"]));
+    assert_eq!((companion.name.as_str(), companion.color.as_str(), companion.stage), ("Pixel", "purple", 2));
+    store.wear_gear("hat", true).unwrap();
+    store.return_gear("crown").unwrap();
+    let now = game(&mut store);
+    assert_eq!((now.points, now.companion.unwrap().gear.iter().filter(|g| g.owned && g.worn).count()), (850, 1));
+}
+
+/// Trente jours à trois tâches, puis trente sans rien, lus d'un coup depuis une sauvegarde.
+#[test]
+fn some_beaten_bosses_leave_loot() {
+    let (store, _, _) = playing(0);
+    let mut file: serde_json::Value = serde_json::from_str(&store.export_backup().unwrap()).unwrap();
+    let start = jiff::civil::date(2026, 3, 1);
+    let at = |day: i64| {
+        let date = start.checked_add(day.days()).unwrap();
+        TimeZone::get(PARIS).unwrap().to_timestamp(date.at(12, 0, 0, 0)).unwrap().as_millisecond()
+    };
+    let game = &mut file["game"];
+    game["loot"] = true.into();
+    game["dates"] = serde_json::json!({ "game_settled": "2026-02-28", "game_started": "2026-02-28" });
+    game["points"] = (0..90)
+        .map(|i| serde_json::json!({ "kind": "task", "source": format!("t{i}"), "amount": 10, "at": at(i / 3) + i }))
+        .collect();
+    let mut store = Store::open_in_memory().unwrap();
+    assert!(store.import_backup(&file.to_string()).unwrap().game);
+
+    let mut found = Vec::new();
+    for day in 0..30 {
+        let before = store.game(PARIS, at(day) - 1).unwrap();
+        let game = store.game(PARIS, at(day) + 90).unwrap();
+        let loot = game.loot.clone().unwrap();
+        let expected = if loot.found == Some(Loot::Treasure) { 80 } else { 40 };
+        assert_eq!(game.points - before.points, if before.defeated { 0 } else { expected });
+        assert_eq!(loot.head_start, found.last() == Some(&Some(Loot::Potion)));
+        assert_eq!(game.goal_today, if loot.head_start { 2 } else { 3 });
+        found.push(loot.found);
+    }
+    for loot in [Loot::Treasure, Loot::Shield, Loot::Potion] {
+        assert!(found.contains(&Some(loot)), "{found:?}");
+    }
+    let shields = found.iter().filter(|f| **f == Some(Loot::Shield)).count() as u32;
+    let game = store.game(PARIS, at(29) + 90).unwrap();
+    assert_eq!(game.loot.unwrap().shields, shields);
+
+    // Chaque jour manqué use un bouclier avant de coûter des points.
+    let before = store.game(PARIS, at(30)).unwrap();
+    assert_eq!(before.threat, 0);
+    let after = store.game(PARIS, at(31)).unwrap();
+    assert_eq!((after.points, after.bite, after.loot.unwrap().shields), (before.points, None, shields - 1));
 }

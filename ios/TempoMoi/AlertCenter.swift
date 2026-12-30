@@ -13,12 +13,16 @@ protocol AlertCenter: AnyObject {
     /// Demande l'autorisation si ce n'est pas déjà fait, et renvoie la réponse.
     func requestAuthorization() async -> Bool
     func requestAlarms() async -> Bool
+    /// Prévient à la fin d'une séance de concentration, ou plus du tout si `date` est `nil`.
+    func scheduleFocusEnd(at date: Date?) async
 }
 
 @MainActor
 final class SystemAlertCenter: NSObject, AlertCenter {
     /// Le système garde au plus 64 alertes en attente par app.
     nonisolated static let limit: UInt32 = 60
+
+    private static let focusEnd = "focus-end"
 
     /// Pour « Plus tard » sur une alarme, que le système exécute hors des écrans.
     private(set) static var current: SystemAlertCenter?
@@ -59,13 +63,25 @@ final class SystemAlertCenter: NSObject, AlertCenter {
         let pending = await center.pendingNotificationRequests()
         // Jamais deux fois la même alerte.
         let wanted = alerts.filter { !alarms.contains($0.identifier) }.map(\.request)
-        let stale = Set(pending.map(\.identifier)).subtracting(wanted.map(\.identifier))
+        let stale = Set(pending.map(\.identifier)).subtracting(wanted.map(\.identifier)).subtracting([Self.focusEnd])
         // Retirer d'abord : au-delà de 64, le système laisserait tomber des alertes.
         center.removePendingNotificationRequests(withIdentifiers: Array(stale))
         for request in wanted where !pending.contains(where: { $0.schedulesSameAlert(as: request) }) {
             // Échoue sans autorisation. Les alertes sont alors reprogrammées au retour dans l'app.
             try? await center.add(request)
         }
+    }
+
+    func scheduleFocusEnd(at date: Date?) async {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.focusEnd])
+        guard let seconds = date?.timeIntervalSinceNow, seconds > 0 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Séance terminée")
+        content.body = String(localized: "Vos points sont arrivés. Faites une pause.")
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+        // Échoue sans autorisation : l'app l'a déjà signalé.
+        try? await center.add(UNNotificationRequest(identifier: Self.focusEnd, content: content, trigger: trigger))
     }
 
     func removeDelivered(_ identifier: String) {
