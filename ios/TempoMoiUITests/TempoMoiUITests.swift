@@ -246,19 +246,23 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
         // Laisse finir le coup porté au boss : un texte qui s'efface manque de contraste.
         Thread.sleep(forTimeInterval: 2)
-        try inspectInBothAppearances("jeu", in: app)
+        // L'audit se trompe sur la taille des textes : `testMapAndCompanionGrowWithTheSystemSize` les mesure.
+        try inspectInBothAppearances("jeu", in: app, except: [.dynamicType, .textClipped])
 
         app.buttons["Modifier : Compagnon"].tap()
         let name = app.textFields["Nom"]
-        XCTAssert(name.waitForExistence(timeout: 5))
-        try inspectInBothAppearances("jeu-compagnon", in: app)
+        // Juste après un audit, le simulateur met parfois plus de 5 s à ouvrir la feuille.
+        XCTAssert(name.waitForExistence(timeout: 20))
+        // Même erreur de l'audit ici : `testMapAndCompanionGrowWithTheSystemSize` mesure la carte et cette fiche.
+        try inspectInBothAppearances("jeu-compagnon", in: app, except: [.dynamicType, .textClipped])
         name.tap()
         name.typeText("Pixel")
         app.buttons["Enregistrer"].tap()
         XCTAssert(app.staticTexts["Pixel"].waitForExistence(timeout: 5))
 
         scroll(to: app.buttons["Avancer, 200 points"], in: app)
-        try inspectInBothAppearances("jeu-carte", in: app)
+        app.swipeUp(velocity: .slow)
+        try inspectInBothAppearances("jeu-carte", in: app, except: [.dynamicType, .textClipped])
         let reward = app.buttons["Prendre : Un épisode de série, 60 points"]
         scroll(to: reward, in: app)
         reward.tap()
@@ -267,6 +271,46 @@ final class TempoMoiUITests: XCTestCase {
         for _ in 0..<6 where !points.exists { app.swipeDown() }
         XCTAssert(points.waitForExistence(timeout: 5))
         attachScreenshot("jeu-recompense")
+    }
+
+    /// Mesure les textes de la carte et du compagnon, que l'audit ne sait pas juger.
+    func testMapAndCompanionGrowWithTheSystemSize() throws {
+        var normal: [String: CGFloat] = [:]
+        for size in ["L", "XXXL", "AccessibilityXL"] {
+            let app = launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)")
+            XCTAssert(app.buttons["Réglages"].waitForExistence(timeout: 15))
+            app.buttons["Réglages"].tap()
+            let game = app.switches["Mode jeu"]
+            for _ in 0..<6 where !(game.exists && game.isHittable) { app.swipeUp(velocity: .slow) }
+            game.switches.firstMatch.tap()
+            app.buttons["Enregistrer"].tap()
+            XCTAssert(app.tabBars.buttons["Jeu"].waitForExistence(timeout: 5))
+            app.tabBars.buttons["Jeu"].tap()
+
+            func measure(_ name: String, _ element: XCUIElement) {
+                scroll(to: element, in: app)
+                let frame = element.frame
+                print("** Hauteur en \(size) : \(name), \(frame)")
+                XCTAssert(app.frame.insetBy(dx: -1, dy: 0).contains(frame), "\(name) dépasse de l’écran en \(size)")
+                if let before = normal[name] { XCTAssertGreaterThan(frame.height, before, "\(name) en \(size)") }
+                normal[name] = frame.height
+            }
+            let companion = app.buttons["Modifier : Compagnon"]
+            XCTAssert(companion.waitForExistence(timeout: 5))
+            companion.tap()
+            XCTAssert(app.textFields["Nom"].waitForExistence(timeout: 20))
+            measure("Champ du nom", app.textFields["Nom"])
+            measure("Lunettes", app.staticTexts["Lunettes"])
+            attachScreenshot("jeu-compagnon-\(size)")
+            app.buttons["Annuler"].tap()
+            XCTAssert(app.textFields["Nom"].waitForNonExistence(timeout: 10))
+
+            for text in ["Prairie des Débuts", "Étape 1 sur 5"] { measure(text, app.staticTexts[text]) }
+            // Un bouton désactivé reste présent, mais n'est pas touchable partout.
+            measure("Avancer", app.buttons["Avancer, 200 points"])
+            attachScreenshot("jeu-carte-\(size)")
+            app.terminate()
+        }
     }
 
     private func scroll(to element: XCUIElement, in app: XCUIApplication) {
@@ -501,6 +545,9 @@ final class TempoMoiUITests: XCTestCase {
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
                 || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
                 || issue.auditType == .dynamicType && self.isInSystemBar(issue.element, of: app)
+                // Un bouton désactivé est pâle exprès, et les onglets flottent au-dessus de ce qui défile.
+                || issue.auditType == .contrast
+                && (issue.element?.isEnabled == false || self.isUnderTabBar(issue.element, of: app))
                 // iOS 27 juge mal ces textes noirs sur une barre presque blanche, et « Créer » peut être désactivé.
                 || issue.auditType == .contrast
                 && ["Annuler", "Créer", "Enregistrer"].contains(issue.element?.label)
@@ -520,6 +567,11 @@ final class TempoMoiUITests: XCTestCase {
         return [app.navigationBars, app.tabBars].contains { bars in
             bars.descendants(matching: type).allElementsBoundByIndex.contains { $0.frame == frame }
         }
+    }
+
+    private func isUnderTabBar(_ element: XCUIElement?, of app: XCUIApplication) -> Bool {
+        guard let element, app.tabBars.firstMatch.exists, !isInSystemBar(element, of: app) else { return false }
+        return element.frame.maxY > app.tabBars.firstMatch.frame.minY
     }
 
     /// Le clavier d'Apple a sa propre fenêtre, et certains de ses éléments n'ont pas de description.

@@ -2,7 +2,7 @@ name: Essai jeu
 on:
   push:
     branches: [claude/project-thread-jfol1l]
-    paths: ['.github/workflows/essai-jeu.yml']
+    paths: ['.github/workflows/essai-jeu.yml', 'ios/**']
 
 jobs:
   build:
@@ -49,6 +49,7 @@ jobs:
           # Signée localement : sinon, iOS 26 ne retrouve pas l'action « Plus tard » d'une alarme (ActionNotFound).
           xcodebuild test -project TempoMoi.xcodeproj -scheme TempoMoi \
             -only-testing:TempoMoiUITests/TempoMoiUITests/testGameIsOptionalAndRewardsTasks \
+            -only-testing:TempoMoiUITests/TempoMoiUITests/testMapAndCompanionGrowWithTheSystemSize \
             -destination "id=$SIMULATOR" -parallel-testing-enabled NO \
             -derivedDataPath build/derived -resultBundlePath build/result.xcresult \
             | grep -E '(error|warning):|^(✔|✘|◇)|Test (Case|Suite|run)|Executed|\*\*|failed'
