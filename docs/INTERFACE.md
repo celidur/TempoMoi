@@ -71,6 +71,6 @@ L'identifiant d'une alerte est `reminder_id` suivi de `occurrence`.
 
 ### Écran de rappel
 
-Accessible depuis l'édition d'un élément et le menu d'une liste : date, heure, répétition (jamais, chaque jour, tous les N jours, jours de la semaine, chaque mois), et suppression. La ligne visée montre une cloche avec la prochaine échéance.
+Accessible depuis l'édition d'un élément et le menu d'une liste : date, heure, répétition (jamais, chaque jour, tous les N jours, jours de la semaine, chaque mois), et suppression. La ligne visée montre une cloche avec la prochaine échéance, lue par `next_alerts`.
 
 L'app demande l'autorisation d'envoyer des notifications au premier rappel enregistré, jamais au lancement. En cas de refus, le rappel est gardé et un message mène aux réglages. Sur Android, l'heure exacte (`SCHEDULE_EXACT_ALARM`) se demande au même moment ; sans elle, l'alerte est programmée de façon approximative et l'écran le dit.

@@ -204,6 +204,11 @@ impl Store {
         Ok(self.lock().upcoming_alerts(&time_zone, now_millis, limit)?.into_iter().map(Into::into).collect())
     }
 
+    /// La prochaine alerte de chaque rappel d'une liste, éléments compris.
+    pub fn next_alerts(&self, list_id: String, time_zone: String, now_millis: i64) -> Result<Vec<Alert>> {
+        Ok(self.lock().next_alerts(&list_id, &time_zone, now_millis)?.into_iter().map(Into::into).collect())
+    }
+
     /// « Fait » : l'échéance ne sonnera plus. Sans répétition, l'élément visé est aussi coché.
     pub fn complete_occurrence(&self, reminder_id: String, occurrence: String) -> Result<()> {
         Ok(self.lock().complete_occurrence(&reminder_id, &occurrence)?)

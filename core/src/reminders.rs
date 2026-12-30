@@ -95,11 +95,31 @@ impl Store {
     /// Prochaines alertes après `now_millis`, de la plus proche à la plus lointaine.
     /// Les éléments cochés n'en ont pas.
     pub fn upcoming_alerts(&self, time_zone: &str, now_millis: i64, limit: u32) -> Result<Vec<Alert>> {
+        let mut alerts = self.alerts(None, time_zone, now_millis, limit as usize)?;
+        alerts.truncate(limit as usize);
+        Ok(alerts)
+    }
+
+    /// La prochaine alerte de chaque rappel d'une liste, éléments compris.
+    pub fn next_alerts(&self, list_id: &str, time_zone: &str, now_millis: i64) -> Result<Vec<Alert>> {
+        let mut alerts = self.alerts(Some(list_id), time_zone, now_millis, 1)?;
+        let mut seen = std::collections::HashSet::new();
+        alerts.retain(|alert| seen.insert(alert.reminder_id.clone()));
+        Ok(alerts)
+    }
+
+    /// Alertes triées par date, avec au plus `per_reminder` échéances par rappel, sans compter un report.
+    fn alerts(
+        &self,
+        list_id: Option<&str>,
+        time_zone: &str,
+        now_millis: i64,
+        per_reminder: usize,
+    ) -> Result<Vec<Alert>> {
         let tz = TimeZone::get(time_zone).map_err(|_| Error::InvalidReminder)?;
         let now = Timestamp::from_millisecond(now_millis).map_err(|_| Error::InvalidReminder)?;
         // La veille : au changement d'heure, une heure locale passée peut correspondre à un instant à venir.
         let yesterday = tz.to_datetime(now).checked_sub(jiff::Span::new().days(1)).ok();
-        let limit = limit as usize;
 
         let mut stmt = self.conn.prepare_cached(
             "SELECT r.id, r.list_id, r.item_id, l.name, i.text, r.starts_at, r.repeat,
@@ -107,11 +127,11 @@ impl Store {
              FROM reminders r
              JOIN lists l ON l.id = r.list_id AND l.deleted_at IS NULL
              LEFT JOIN items i ON i.id = r.item_id
-             WHERE r.deleted_at IS NULL
+             WHERE r.deleted_at IS NULL AND (?1 IS NULL OR r.list_id = ?1)
                AND (r.item_id IS NULL OR (i.deleted_at IS NULL AND i.checked_at IS NULL))",
         )?;
         let mut alerts = Vec::new();
-        for pending in stmt.query_map([], read_pending)? {
+        for pending in stmt.query_map([list_id], read_pending)? {
             let Pending { alert, starts_at, repeat, done_through, snooze } = pending?;
             if let Some((occurrence, at_millis)) = snooze
                 && at_millis > now_millis
@@ -120,7 +140,7 @@ impl Store {
             }
             let mut after = done_through.max(yesterday);
             let mut found = 0;
-            while found < limit
+            while found < per_reminder
                 && let Some(next) = repeat.next(starts_at, after)
             {
                 after = Some(next);
@@ -136,7 +156,6 @@ impl Store {
             }
         }
         alerts.sort_by(|a, b| (a.at_millis, &a.reminder_id).cmp(&(b.at_millis, &b.reminder_id)));
-        alerts.truncate(limit);
         Ok(alerts)
     }
 

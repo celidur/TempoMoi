@@ -149,3 +149,17 @@ fn invalid_values_are_refused() {
     let wrong_list = store.set_reminder(&other, Some(&item), "2027-01-04T07:00", Repeat::Never);
     assert!(matches!(wrong_list, Err(Error::NotFound)));
 }
+
+#[test]
+fn a_list_shows_the_next_alert_of_each_reminder() {
+    let (mut store, list, item) = store();
+    let id = store.set_reminder(&list, None, "2027-01-04T07:00", Repeat::Days(1)).unwrap().id;
+    store.set_reminder(&list, Some(&item), "2027-01-04T20:00", Repeat::Days(1)).unwrap();
+    let other = store.create_list("Autre", ListKind::Simple, "blue", "list").unwrap().id;
+    store.set_reminder(&other, None, "2027-01-04T06:00", Repeat::Never).unwrap();
+    store.snooze_occurrence(&id, "2027-01-04T07:00", at("2027-01-04T07:30")).unwrap();
+
+    let alerts = store.next_alerts(&list, PARIS, at("2027-01-04T07:05")).unwrap();
+    let times: Vec<_> = alerts.iter().map(|a| a.at_millis).collect();
+    assert_eq!(times, [at("2027-01-04T07:30"), at("2027-01-04T20:00")]);
+}
