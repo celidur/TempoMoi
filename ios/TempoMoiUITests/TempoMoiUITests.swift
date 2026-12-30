@@ -531,10 +531,35 @@ final class TempoMoiUITests: XCTestCase {
     ) throws {
         attachScreenshot("\(name)-clair")
         try audit(app, except: excluded)
-        XCUIDevice.shared.appearance = .dark
+        setAppearance(.dark)
         attachScreenshot("\(name)-sombre")
         try audit(app, except: excluded)
-        XCUIDevice.shared.appearance = .light
+        setAppearance(.light)
+    }
+
+    /// Attend que l'écran ait vraiment changé : sinon, l'audit sombre jugerait encore l'écran clair.
+    private func setAppearance(_ appearance: XCUIDevice.Appearance) {
+        XCUIDevice.shared.appearance = appearance
+        let limit = Date.now.addingTimeInterval(15)
+        while isScreenDark() != (appearance == .dark), Date.now < limit { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertEqual(isScreenDark(), appearance == .dark)
+        // Laisse finir le fondu entre les deux.
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Réduit l'écran à quelques pixels gris, et fait leur moyenne.
+    private func isScreenDark() -> Bool {
+        let side = 8
+        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+            let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return false }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let data = context.data else { return false }
+        let pixels = UnsafeRawBufferPointer(start: data, count: side * side)
+        return pixels.reduce(0) { $0 + Int($1) } / pixels.count < 128
     }
 
     /// Relance un audit que le simulateur n'a pas fini à temps, jamais un audit qui a trouvé un problème.
