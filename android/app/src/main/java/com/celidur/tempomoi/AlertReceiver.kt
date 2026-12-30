@@ -17,6 +17,7 @@ class AlertReceiver : BroadcastReceiver() {
         val pending = goAsync()
         app.scope.launch {
             try {
+                if (intent.action == FOCUS_END) app.reminders.showFocusEnd()
                 app.storage.run {
                     if (reminderId == null || occurrence == null) app.reminders.refresh(this)
                     else when (intent.action) {
@@ -35,6 +36,7 @@ class AlertReceiver : BroadcastReceiver() {
 
     companion object {
         const val ALARM = "com.celidur.tempomoi.ALARM"
+        const val FOCUS_END = "com.celidur.tempomoi.FOCUS_END"
         const val COMPLETE = "com.celidur.tempomoi.COMPLETE"
         const val SNOOZE = "com.celidur.tempomoi.SNOOZE"
         const val STOP = "com.celidur.tempomoi.STOP"

@@ -93,6 +93,9 @@ class AppViewModel(
     /** Le dernier rappel enregistré est une alarme : la demande d'autorisation le dit. */
     private var savedAlarm = false
 
+    /** La demande d'autorisation en cours vient d'une séance de concentration, pas d'un rappel. */
+    private var askedForFocus = false
+
     init {
         viewModelScope.launch { reminders.changes.collect { read() } }
     }
@@ -295,10 +298,43 @@ class AppViewModel(
             buyReward(id, reminders.zone, reminders.clock())
         }
 
+    fun now(): Long = reminders.clock()
+
+    fun advance() = write(onDone = { show(Message(R.string.map_advanced) { undoAdvance() }) }) {
+        advance(reminders.zone, reminders.clock())
+    }
+
+    fun startFocus() = write(
+        onDone = {
+            askedForFocus = true
+            _state.update { it.copy(permissionStep = PermissionStep.NOTIFICATIONS) }
+        },
+    ) { reminders.scheduleFocusEnd(startFocus(reminders.zone, reminders.clock())) }
+
+    fun cancelFocus() = write {
+        cancelFocus()
+        reminders.scheduleFocusEnd(null)
+    }
+
+    fun setCompanion(name: String, color: String) = write { setCompanion(name, color) }
+
+    fun buyGear(id: String) = write { buyGear(id, reminders.zone, reminders.clock()) }
+
+    fun returnGear(id: String) = write { returnGear(id) }
+
+    fun wearGear(id: String, worn: Boolean) = write { wearGear(id, worn) }
+
     fun endPermissionStep() = _state.update { it.copy(permissionStep = null) }
 
     fun onNotificationsAnswered() {
         reload()
+        if (askedForFocus) {
+            askedForFocus = false
+            if (!reminders.notificationsAllowed) {
+                show(Message(R.string.focus_silent, settings = SettingsPage.NOTIFICATIONS))
+            }
+            return
+        }
         if (!reminders.notificationsAllowed) {
             show(Message(R.string.reminder_saved_silent, settings = SettingsPage.NOTIFICATIONS))
         } else if (savedAlarm && !reminders.exactAllowed && !reminders.alarmAsked) {

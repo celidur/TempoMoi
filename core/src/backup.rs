@@ -12,14 +12,14 @@ use uuid::Uuid;
 
 use crate::{
     Error, GameSettings, ListKind, Repeat, Result, Store, Theme,
-    game::{valid_cost, valid_goal},
+    game::{is_gear, put_settings, valid_companion, valid_cost, valid_settings},
     reminders::parse,
     store::{now, put, required},
 };
 
 const APP: &str = "tempomoi";
 /// À augmenter quand une ancienne version de l'app lirait mal le fichier.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// Ce que l'import a ajouté ou modifié.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -91,12 +91,12 @@ struct Reminder {
 
 #[derive(Serialize, Deserialize)]
 struct Game {
-    enabled: bool,
-    boss: bool,
-    losses: bool,
-    rewards: bool,
-    study: bool,
-    goal: u32,
+    #[serde(flatten)]
+    settings: GameSettings,
+    #[serde(default)]
+    companion_name: Option<String>,
+    #[serde(default)]
+    companion_color: Option<String>,
     /// Dates qui font avancer la partie, rangées sous leur clé de réglage.
     dates: HashMap<String, String>,
     points: Vec<Points>,
@@ -197,7 +197,6 @@ impl Store {
         if self.setting::<bool>("game_enabled")?.is_none() {
             return Ok(None);
         }
-        let GameSettings { enabled, boss, losses, rewards, study, goal } = self.game_settings()?;
         let mut dates = HashMap::new();
         for key in GAME_DATES {
             if let Some(date) = self.setting::<String>(key)? {
@@ -221,7 +220,14 @@ impl Store {
             .rows("SELECT id, name, cost, updated_at FROM rewards WHERE deleted_at IS NULL ORDER BY id", |r| {
                 Ok(Prize { id: r.get(0)?, name: r.get(1)?, cost: r.get(2)?, updated_at: r.get(3)? })
             })?;
-        Ok(Some(Game { enabled, boss, losses, rewards, study, goal, dates, points, prizes }))
+        Ok(Some(Game {
+            settings: self.game_settings()?,
+            companion_name: self.setting("game_companion_name")?,
+            companion_color: self.setting("game_companion_color")?,
+            dates,
+            points,
+            prizes,
+        }))
     }
 
     /// Ajoute le contenu d'un fichier exporté. En cas d'erreur, rien n'est modifié.
@@ -357,22 +363,20 @@ fn import_reminder(tx: &Transaction, r: &Reminder, replace: bool) -> Result<u32>
 }
 
 fn import_game(tx: &Transaction, game: &Game) -> Result<()> {
-    for (key, value) in [
-        ("game_enabled", game.enabled),
-        ("game_boss", game.boss),
-        ("game_losses", game.losses),
-        ("game_rewards", game.rewards),
-        ("game_study", game.study),
-    ] {
-        put(tx, key, value)?;
-    }
-    put(tx, "game_goal", game.goal)?;
+    put_settings(tx, &game.settings)?;
     tx.execute(
-        "DELETE FROM settings WHERE key IN ('game_settled', 'game_started', 'game_study_day', 'game_bite_seen')",
+        "DELETE FROM settings WHERE key IN ('game_settled', 'game_started', 'game_study_day', 'game_bite_seen',
+                                           'game_companion_name', 'game_companion_color')",
         [],
     )?;
     for (key, date) in &game.dates {
         put(tx, key, date)?;
+    }
+    for (key, value) in [("game_companion_name", &game.companion_name), ("game_companion_color", &game.companion_color)]
+    {
+        if let Some(value) = value {
+            put(tx, key, value)?;
+        }
     }
     for p in &game.points {
         tx.execute(
@@ -433,14 +437,20 @@ fn check(backup: &mut Backup) -> Option<()> {
         Theme::parse(theme)?;
     }
     if let Some(game) = &backup.game {
-        valid_goal(game.goal).ok()?;
+        valid_settings(&game.settings).ok()?;
+        let (name, color) = (game.companion_name.as_deref(), game.companion_color.as_deref());
+        valid_companion(name.unwrap_or(""), color.unwrap_or("blue")).ok()?;
         for (key, value) in &game.dates {
             GAME_DATES.contains(&key.as_str()).then_some(())?;
             date(value)?;
         }
         for p in &game.points {
             match p.kind.as_str() {
-                "boss" | "bite" => date(&p.source)?,
+                "boss" | "bite" | "treasure" | "shield" | "potion" => date(&p.source)?,
+                "step" | "guardian" | "focus" => {
+                    (p.source.parse::<u64>().ok()?.to_string() == p.source).then_some(())?
+                }
+                "gear" => is_gear(&p.source).then_some(())?,
                 "task" | "reward" => {}
                 _ => return None,
             }

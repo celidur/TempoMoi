@@ -23,6 +23,7 @@ enum Sheet: Identifiable {
     case settings
     case newReward
     case reward(Reward)
+    case companion
 
     var id: String {
         switch self {
@@ -33,6 +34,7 @@ enum Sheet: Identifiable {
         case .settings: "settings"
         case .newReward: "new-reward"
         case .reward(let reward): reward.id
+        case .companion: "companion"
         }
     }
 }
@@ -338,6 +340,63 @@ final class AppModel {
                 try $0.cancelPurchase(purchaseId: purchase)
             }
         }
+    }
+
+    @discardableResult
+    func advance() -> Task<Void?, Never> {
+        let now = clock().millis
+        return perform {
+            try $0.advance(timeZone: TimeZone.current.identifier, nowMillis: now)
+        } then: {
+            self.offerUndo(String(localized: "Un pas de plus !"), listID: Undo.gameScreen) {
+                try $0.undoAdvance()
+            }
+        }
+    }
+
+    /// Renvoie faux si les notifications sont refusées : la fin de la séance ne sonnera pas.
+    @discardableResult
+    func startFocus() -> Task<Bool?, Never> {
+        let now = clock().millis
+        let start = perform { try $0.startFocus(timeZone: TimeZone.current.identifier, nowMillis: now) }
+        return Task {
+            guard let end = await start.value else { return nil }
+            let allowed = await alertCenter.requestAuthorization()
+            // La demande a pu rester ouverte pendant que la séance était abandonnée.
+            if game?.focus?.endsAt == end {
+                await alertCenter.scheduleFocusEnd(at: Date(timeIntervalSince1970: Double(end) / 1000))
+            }
+            return allowed
+        }
+    }
+
+    @discardableResult
+    func cancelFocus() -> Task<Void, Never> {
+        let cancel = perform { try $0.cancelFocus() }
+        return Task {
+            guard await cancel.value != nil else { return }
+            await alertCenter.scheduleFocusEnd(at: nil)
+        }
+    }
+
+    @discardableResult
+    func setCompanion(name: String, color: String) -> Task<Void?, Never> {
+        perform {
+            try $0.setCompanion(name: name, color: color)
+        } then: {
+            self.sheet = nil
+        }
+    }
+
+    @discardableResult
+    func buyGear(_ id: String) -> Task<Void?, Never> {
+        let now = clock().millis
+        return perform { try $0.buyGear(id: id, timeZone: TimeZone.current.identifier, nowMillis: now) }
+    }
+
+    @discardableResult
+    func wearGear(_ id: String, worn: Bool) -> Task<Void?, Never> {
+        perform { try $0.wearGear(id: id, worn: worn) }
     }
 
     // MARK: Rappels

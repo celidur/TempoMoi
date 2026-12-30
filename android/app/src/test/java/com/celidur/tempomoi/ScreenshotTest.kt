@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
@@ -159,6 +161,32 @@ class ScreenshotTest {
             model.show(Tab.GAME)
         }
         save("game-$name", "10 points")
+        adventure(name)
+    }
+
+    /** Plus loin dans la partie : dans la forêt, face au gardien, avec un compagnon habillé. */
+    private fun adventure(name: String) {
+        runBlocking {
+            (ui.activity.application as TempoMoiApp).run {
+                storage.run {
+                    val chores = createList("Ménage", ListKind.ROUTINE, "blue", "home")
+                    List(260) { addItem(chores.id, "Tâche $it", null) }.forEach { setChecked(it.id, true) }
+                    val settings = gameSettings()
+                    setGameSettings(settings.copy(stepCost = 50u, guardians = false), reminders.zone, reminders.clock())
+                    repeat(9) { advance(reminders.zone, reminders.clock()) }
+                    setGameSettings(settings.copy(stepCost = 50u), reminders.zone, reminders.clock())
+                    setCompanion("Pixel", "purple")
+                    listOf("glasses", "cape", "sword", "crown").forEach { buyGear(it, reminders.zone, reminders.clock()) }
+                    startFocus(reminders.zone, reminders.clock())
+                }
+            }
+        }
+        ui.runOnUiThread { ViewModelProvider(ui.activity)[AppViewModel::class.java].reload() }
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Forêt des Distractions"))
+        save("adventure-$name", "Forêt des Distractions")
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Pixel"))
+        ui.onNodeWithText("Pixel").performClick()
+        save("companion-$name", "Équipement")
     }
 
     private fun save(name: String, awaited: String) {
