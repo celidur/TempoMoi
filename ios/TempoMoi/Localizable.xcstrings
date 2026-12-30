@@ -1,0 +1,103 @@
+{
+  "sourceLanguage": "fr",
+  "strings": {
+    "%lld sur %lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "%lld éléments effacés": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld élément effacé"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld d’éléments effacés"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld éléments effacés"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Action impossible": {},
+    "Ajouter": {},
+    "Ajouter un élément": {},
+    "Ajoutez un premier élément ci-dessous.": {},
+    "Annuler": {},
+    "Aucun élément": {},
+    "Aucune liste": {},
+    "Bleu": {},
+    "Cet élément n’existe plus.": {},
+    "Chariot": {},
+    "Choisissez une liste": {},
+    "Couleur": {},
+    "Courses, valise, routine du matin : commencez par une première liste.": {},
+    "Créer": {},
+    "Créer une liste": {},
+    "Cœur": {},
+    "Effacer": {},
+    "Effacer les éléments terminés": {},
+    "Enregistrer": {},
+    "Facultative": {},
+    "Gris": {},
+    "Icône": {},
+    "Icône liste": {},
+    "Le texte est vide.": {},
+    "Liste": {},
+    "Liste vide": {},
+    "Listes": {},
+    "Listes indisponibles": {},
+    "Livre": {},
+    "Maison": {},
+    "Modifier": {},
+    "Modifier la liste": {},
+    "Modifier l’élément": {},
+    "Modèle": {},
+    "Nom": {},
+    "Note": {},
+    "Nouvelle liste": {},
+    "OK": {},
+    "Options": {},
+    "Orange": {},
+    "Problème de base de données : %@": {},
+    "Quantité": {},
+    "Rouge": {},
+    "Routine": {},
+    "Réessayer": {},
+    "Réordonner": {},
+    "Soleil": {},
+    "Supprimer": {},
+    "Terminé": {},
+    "Terminés": {},
+    "Texte": {},
+    "Type": {},
+    "Valise": {},
+    "Vert": {},
+    "Violet": {},
+    "« %@ » supprimé": {},
+    "« %@ » supprimée": {},
+    "À faire": {},
+    "Étoile": {}
+  },
+  "version": "1.0"
+}

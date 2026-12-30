@@ -1,0 +1,104 @@
+import SwiftUI
+
+struct ListsView: View {
+    @Bindable var model: AppModel
+    @State private var editMode = EditMode.inactive
+
+    var body: some View {
+        content
+            .navigationTitle("Listes")
+            .toolbar {
+                if model.lists?.isEmpty == false {
+                    ToolbarItem(placement: .topBarLeading) { EditButton() }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Nouvelle liste", systemImage: "plus") { model.sheet = .newList }
+                    }
+                }
+            }
+            .environment(\.editMode, $editMode)
+            .onChange(of: model.lists?.isEmpty) { _, isEmpty in
+                if isEmpty == true { editMode = .inactive }
+            }
+            .safeAreaInset(edge: .bottom) {
+                UndoBanner(model: model, listID: nil).padding(.horizontal)
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let lists = model.lists {
+            if lists.isEmpty {
+                ContentUnavailableView {
+                    Label("Aucune liste", systemImage: "checklist")
+                } description: {
+                    Text("Courses, valise, routine du matin : commencez par une première liste.")
+                } actions: {
+                    Button("Créer une liste") { model.sheet = .newList }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                List(selection: $model.selection) {
+                    ForEach(lists) { list in
+                        ListRow(list: list)
+                            .rowActions(edit: { model.sheet = .list(list) }, delete: { model.deleteList(list) })
+                    }
+                    .onMove { model.moveList(from: $0, to: $1) }
+                    .onDelete { $0.map { lists[$0] }.forEach { model.deleteList($0) } }
+                }
+                .listStyle(.insetGrouped)
+            }
+        } else if model.loadFailed {
+            ContentUnavailableView {
+                Label("Listes indisponibles", systemImage: "exclamationmark.triangle")
+            } actions: {
+                Button("Réessayer") { model.load() }
+            }
+        } else {
+            Color(.systemGroupedBackground).ignoresSafeArea()
+        }
+    }
+}
+
+private struct ListRow: View {
+    let list: ListSummary
+    @ScaledMetric private var iconSize = 36
+
+    var body: some View {
+        let color = ListColor(name: list.color).color
+        NavigationLink(value: list.id) {
+            HStack(spacing: 12) {
+                Image(systemName: ListIcon(name: list.icon).symbol)
+                    .foregroundStyle(color)
+                    .frame(width: iconSize, height: iconSize)
+                    .background(color.opacity(0.15), in: .rect(cornerRadius: iconSize / 4))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(list.name)
+                    Group {
+                        if list.total == 0 {
+                            Text("Aucun élément")
+                        } else {
+                            Text("\(Int(list.done)) sur \(Int(list.total))").monospacedDigit()
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+}
+
+extension View {
+    /// Supprimer et modifier, par glissement ou par appui long.
+    func rowActions(edit: @escaping () -> Void, delete: @escaping () -> Void) -> some View {
+        swipeActions {
+            Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
+            Button("Modifier", systemImage: "pencil", action: edit).tint(.gray)
+        }
+        .contextMenu {
+            Button("Modifier", systemImage: "pencil", action: edit)
+            Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
+        }
+    }
+}
