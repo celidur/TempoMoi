@@ -109,42 +109,6 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(row("Lait", "Terminé", in: app).waitForExistence(timeout: 10))
     }
 
-    /// Mesure temporaire : quel geste rate, et la charge de la machine y est-elle pour quelque chose ?
-    func testZDragTiming() throws {
-        let app = launch()
-        XCTAssert(app.buttons["Créer une liste"].waitForExistence(timeout: 15))
-        app.buttons["Créer une liste"].tap()
-        createList("Courses", in: app)
-        addItems(["A", "B", "C"], in: app)
-        Thread.sleep(forTimeInterval: 1)
-        func order() -> [String] {
-            ["A", "B", "C"].map { ($0, row($0, "À faire", in: app).frame.minY) }.sorted { $0.1 < $1.1 }.map(\.0)
-        }
-        for (load, threads) in [("calme", 0)] {
-            let stop = Flag()
-            for _ in 0..<threads { Thread.detachNewThread { while !stop.isSet {} } }
-            for (name, press, velocity, hold) in [
-                ("0,55 s puis rapide", 0.55, XCUIGestureVelocity.fast, 0.0),
-                ("0,55 s puis lent", 0.55, XCUIGestureVelocity.slow, 0.0),
-                ("1 s puis rapide", 1.0, XCUIGestureVelocity.fast, 0.0),
-            ] {
-                var (moved, tries) = (0, 0)
-                let start = Date.now
-                while tries < 5, Date.now.timeIntervalSince(start) < 60 {
-                    let before = order()
-                    let target = row(before[0], "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
-                    row(before[2], "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                        .press(forDuration: press, thenDragTo: target, withVelocity: velocity, thenHoldForDuration: hold)
-                    Thread.sleep(forTimeInterval: 1)
-                    tries += 1
-                    if order() == [before[2], before[0], before[1]] { moved += 1 }
-                }
-                print("** DIAG \(load) \(name) : \(moved)/\(tries) en \(Int(Date.now.timeIntervalSince(start))) s")
-            }
-            stop.set()
-        }
-    }
-
     private func launch(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
@@ -212,7 +176,18 @@ final class TempoMoiUITests: XCTestCase {
         XCUIDevice.shared.appearance = .light
     }
 
-    private func audit(_ app: XCUIApplication) throws {
+    /// Relance un audit que le simulateur n'a pas fini à temps, jamais un audit qui a trouvé un problème.
+    private func audit(_ app: XCUIApplication, attempts: Int = 3) throws {
+        do {
+            try runAudit(app)
+        } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit"
+            && error.code == -56 && attempts > 1 {
+            Thread.sleep(forTimeInterval: 5)
+            try audit(app, attempts: attempts - 1)
+        }
+    }
+
+    private func runAudit(_ app: XCUIApplication) throws {
         try app.performAccessibilityAudit { issue in
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
             issue.compactDescription == "Contrast nearly passed"
@@ -245,11 +220,4 @@ final class TempoMoiUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
-}
-
-private final class Flag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-    var isSet: Bool { lock.withLock { value } }
-    func set() { lock.withLock { value = true } }
 }
