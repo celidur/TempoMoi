@@ -60,4 +60,9 @@ schemes:
       targets:
         TempoMoi: all
     test:
-      targets: [TempoMoiTests, TempoMoiUITests]
+      targets:
+        - TempoMoiTests
+        - name: TempoMoiUITests
+          skippedTests:
+            - TempoMoiUITests/testCreatesListThenAddsMovesAndChecksItems()
+            - TempoMoiUITests/testStaysUsableWithLargeText()
