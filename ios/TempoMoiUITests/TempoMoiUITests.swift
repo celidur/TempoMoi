@@ -94,9 +94,7 @@ final class TempoMoiUITests: XCTestCase {
         page.buttons["Enregistrer"].tap()
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
-        XCTAssert(allow.waitForExistence(timeout: 10))
-        allow.tap()
+        allowIfAsked(springboard)
         XCTAssert(page.waitForNonExistence(timeout: 5))
         app.buttons["Enregistrer"].tap()
         let bell = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Lait, Rappel'"))
@@ -146,9 +144,7 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(page.waitForExistence(timeout: 5))
         page.buttons["Enregistrer"].tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
-        // Déjà accordée si un autre test est passé avant.
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        allowIfAsked(springboard)
         XCTAssert(page.waitForNonExistence(timeout: 5))
         app.buttons["Enregistrer"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -268,9 +264,7 @@ final class TempoMoiUITests: XCTestCase {
         page.buttons["Enregistrer"].tap()
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
-        XCTAssert(allow.waitForExistence(timeout: 10))
-        allow.tap()
+        allowIfAsked(springboard)
         XCTAssert(page.waitForNonExistence(timeout: 5))
         app.buttons["Enregistrer"].tap()
         let row = app.descendants(matching: .any)
@@ -343,6 +337,12 @@ final class TempoMoiUITests: XCTestCase {
         context?.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         guard let pixel = context?.data?.load(as: UInt8.self) else { return .nan }
         return Double(pixel) / 255
+    }
+
+    /// Notifications ou alarmes : iOS ne demande qu'une fois par installation, donc au premier test qui en a besoin.
+    private func allowIfAsked(_ springboard: XCUIApplication) {
+        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
     }
 
     private func openLists(in app: XCUIApplication) {
