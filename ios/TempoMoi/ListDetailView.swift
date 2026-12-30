@@ -39,6 +39,10 @@ struct ListDetailView: View {
             }
         }
         .environment(\.editMode, $editMode)
+        // Sinon, le clavier revient à la fermeture de la feuille et couvre les onglets.
+        .onChange(of: model.sheet?.id) { _, sheet in
+            if sheet != nil { addFieldFocused = false }
+        }
         .alert("Utiliser ce modèle", isPresented: $copying) {
             TextField("Nom", text: $copyName)
             Button("Créer la liste") { model.copyList(id: list.id, name: copyName) }

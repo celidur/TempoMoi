@@ -237,6 +237,8 @@ final class TempoMoiUITests: XCTestCase {
 
         app.tabBars.buttons["Jeu"].tap()
         XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
+        // Laisse finir le coup porté au boss : un texte qui s'efface manque de contraste.
+        Thread.sleep(forTimeInterval: 2)
         try inspectInBothAppearances("jeu", in: app)
         app.buttons["Prendre : Un épisode de série, 60 points"].tap()
         XCTAssert(app.staticTexts["10 points"].waitForExistence(timeout: 5))
@@ -305,6 +307,9 @@ final class TempoMoiUITests: XCTestCase {
         openLists(in: app)
         app.buttons["Créer une liste"].tap()
         XCTAssert(app.textFields["Nom"].waitForExistence(timeout: 5))
+        // Ferme le clavier, qui cache le bas de l'écran.
+        app.typeText("\n")
+        XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         try inspectInBothAppearances("nouvelle-liste", in: app)
         createList("Courses", in: app)
         XCTAssert(app.staticTexts["Liste vide"].waitForExistence(timeout: 5))
@@ -315,6 +320,8 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.navigationBars["Élément"].waitForExistence(timeout: 5))
         try inspectInBothAppearances("element", in: app)
         app.buttons["Annuler"].tap()
+        XCTAssert(app.navigationBars["Élément"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
         app.tabBars.buttons["Aujourd’hui"].tap()
 
         app.buttons["Réglages"].tap()
@@ -455,8 +462,9 @@ final class TempoMoiUITests: XCTestCase {
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
                 || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
                 || issue.auditType == .dynamicType && self.isInSystemBar(issue.element, of: app)
-                // iOS 27 juge mal ce texte noir sur une barre presque blanche.
-                || issue.auditType == .contrast && issue.element?.label == "Enregistrer"
+                // iOS 27 juge mal ces textes noirs sur une barre presque blanche, et « Créer » peut être désactivé.
+                || issue.auditType == .contrast
+                && ["Annuler", "Créer", "Enregistrer"].contains(issue.element?.label)
                 && self.isInSystemBar(issue.element, of: app)
             if !ignored {
                 let element = issue.element?.debugDescription.split(separator: "\n").first ?? "élément inconnu"
