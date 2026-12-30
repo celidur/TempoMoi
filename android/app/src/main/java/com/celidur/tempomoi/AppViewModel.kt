@@ -19,11 +19,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.tempomoi_ffi.Alert
+import uniffi.tempomoi_ffi.Game
+import uniffi.tempomoi_ffi.GameSettings
 import uniffi.tempomoi_ffi.Item
 import uniffi.tempomoi_ffi.ListDetail
 import uniffi.tempomoi_ffi.ListKind
 import uniffi.tempomoi_ffi.ListSummary
 import uniffi.tempomoi_ffi.Repeat
+import uniffi.tempomoi_ffi.Reward
 import uniffi.tempomoi_ffi.Store
 import uniffi.tempomoi_ffi.StoreException
 import uniffi.tempomoi_ffi.Today
@@ -45,11 +48,18 @@ data class UiState(
     val dayStart: Int = 0,
     /** Instant où la journée suivante commence. */
     val nextDay: Long = Long.MAX_VALUE,
-)
+    val game: Game? = null,
+    val rewards: List<Reward> = emptyList(),
+    /** Listes qui comptent en entier dans le jeu. */
+    val inGame: Set<String> = emptySet(),
+) {
+    val playing get() = game?.settings?.enabled == true
+}
 
 enum class Tab(val label: Int, val icon: Int) {
     TODAY(R.string.today_title, R.drawable.ic_today),
     LISTS(R.string.lists, R.drawable.ic_list),
+    GAME(R.string.game, R.drawable.ic_game),
 }
 
 /** `text` est un pluriel quand `count` est donné. */
@@ -115,8 +125,12 @@ class AppViewModel(
 
     fun copyList(id: String, name: String) = write(onDone = { open(it.id) }) { copyList(id, name) }
 
-    fun updateList(id: String, name: String, color: String, icon: String) =
-        write { updateList(id, name, color, icon) }
+    /** `inGame` vaut `null` pour ne pas y toucher. */
+    fun updateList(id: String, name: String, color: String, icon: String, inGame: Boolean?) =
+        write {
+            updateList(id, name, color, icon)
+            inGame?.let { setListInGame(id, it) }
+        }
 
     fun deleteList(id: String) {
         if (_state.value.openId == id) close()
@@ -200,6 +214,27 @@ class AppViewModel(
     fun setDayStart(minutes: Int) =
         write(optimistic = { it.copy(dayStart = minutes) }) { setDayStart(minutes.toUInt()) }
 
+    fun setGameSettings(settings: GameSettings) =
+        write(optimistic = { it.copy(game = it.game?.copy(settings = settings)) }) {
+            setGameSettings(settings, reminders.zone, reminders.clock())
+        }
+
+    fun startStudyDay() = write { startStudyDay(reminders.zone, reminders.clock()) }
+
+    fun dismissBite() = write(optimistic = { it.copy(game = it.game?.copy(bite = null)) }) { dismissBite() }
+
+    /** Ajoute une récompense quand `id` est `null`. */
+    fun saveReward(id: String?, name: String, cost: Int) =
+        write { if (id == null) addReward(name, cost.toUInt()) else updateReward(id, name, cost.toUInt()) }
+
+    fun deleteReward(id: String) =
+        write(onDone = { show(Message(R.string.reward_deleted) { restoreReward(id) }) }) { deleteReward(id) }
+
+    fun buyReward(id: String) =
+        write(onDone = { purchase -> show(Message(R.string.reward_bought) { cancelPurchase(purchase) }) }) {
+            buyReward(id, reminders.zone, reminders.clock())
+        }
+
     fun endPermissionStep() = _state.update { it.copy(permissionStep = null) }
 
     fun onNotificationsAnswered() {
@@ -259,12 +294,21 @@ class AppViewModel(
                 }
                 val lists = lists()
                 val dayStart = dayStart().toInt()
-                Snapshot(lists, detail, reminders.nextDue(this, lists), reminders.today(this), dayStart)
+                Snapshot(
+                    lists,
+                    detail,
+                    reminders.nextDue(this, lists),
+                    reminders.today(this),
+                    dayStart,
+                    reminders.game(this),
+                    rewards(),
+                    lists.map(ListSummary::id).filter(::listInGame).toSet(),
+                )
             }
         }
         // Une lecture plus ancienne qu'une modification en cours annulerait son affichage.
         if (pendingWrites > 0) return
-        result.onSuccess { (lists, detail, due, today, dayStart) ->
+        result.onSuccess { (lists, detail, due, today, dayStart, game, rewards, inGame) ->
             if (openId != null && detail == null && _state.value.openId == openId) close()
             _state.update {
                 val current = detail != null && it.openId == openId
@@ -275,6 +319,9 @@ class AppViewModel(
                     due = due,
                     today = today,
                     dayStart = dayStart,
+                    game = game,
+                    rewards = rewards,
+                    inGame = inGame,
                     nextDay = nextDay(reminders.clock(), dayStart),
                     access = AlertAccess(reminders.notificationsAllowed, reminders.exactAllowed),
                 )
@@ -304,6 +351,8 @@ private inline fun <T> attempt(block: () -> T): Result<T> =
 private fun Throwable.messageId() = when (this) {
     is StoreException.NotFound -> R.string.error_not_found
     is StoreException.EmptyText -> R.string.error_empty
+    is StoreException.InvalidGame -> R.string.error_game
+    is StoreException.NotEnoughPoints -> R.string.error_points
     else -> R.string.error_storage
 }
 
@@ -314,6 +363,9 @@ private data class Snapshot(
     val due: Map<String, Due>,
     val today: Today,
     val dayStart: Int,
+    val game: Game?,
+    val rewards: List<Reward>,
+    val inGame: Set<String>,
 )
 
 private fun nextDay(now: Long, dayStart: Int): Long {

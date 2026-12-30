@@ -210,6 +210,42 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(row("Passeport", "À faire", in: app).waitForExistence(timeout: 5))
     }
 
+    func testGameIsOptionalAndRewardsTasks() throws {
+        let app = launch()
+        openLists(in: app)
+        app.buttons["Créer une liste"].tap()
+        createList("Matin", type: "Routine", in: app)
+        addItems(["Vitamines", "Étirements", "Lecture"], in: app)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.tabBars.buttons["Aujourd’hui"].tap()
+        XCTAssertFalse(app.tabBars.buttons["Jeu"].exists)
+
+        app.buttons["Réglages"].tap()
+        let game = app.switches["Mode jeu"]
+        XCTAssert(game.waitForExistence(timeout: 5))
+        game.switches.firstMatch.tap()
+        XCTAssert(app.switches["Boss du jour"].waitForExistence(timeout: 5))
+        attachScreenshot("jeu-reglages")
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(app.tabBars.buttons["Jeu"].waitForExistence(timeout: 5))
+        try inspectInBothAppearances("jeu-aujourdhui", in: app)
+
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Matin'")).firstMatch.tap()
+        for item in ["Vitamines", "Étirements", "Lecture"] {
+            XCTAssert(row(item, "À faire", in: app).waitForExistence(timeout: 5))
+            row(item, "À faire", in: app).tap()
+            XCTAssert(row(item, "Terminé", in: app).waitForExistence(timeout: 5))
+        }
+        attachScreenshot("jeu-liste")
+
+        app.tabBars.buttons["Jeu"].tap()
+        XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
+        try inspectInBothAppearances("jeu", in: app)
+        app.buttons["Prendre : Un épisode de série, 60 points"].tap()
+        XCTAssert(app.staticTexts["10 points"].waitForExistence(timeout: 5))
+        attachScreenshot("jeu-recompense")
+    }
+
     private func openLists(in app: XCUIApplication) {
         XCTAssert(app.tabBars.buttons["Listes"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Listes"].tap()

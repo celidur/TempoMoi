@@ -2,7 +2,7 @@ use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::{
-    Error, Repeat, Result, Store,
+    Error, Repeat, Result, Store, game,
     store::{changed, new_id, now},
 };
 
@@ -15,6 +15,8 @@ pub struct Reminder {
     /// Première échéance en heure locale, par exemple `2027-01-04T07:00:00`.
     pub starts_at: String,
     pub repeat: Repeat,
+    /// Sonne comme un réveil, même en silencieux, au lieu d'une simple notification.
+    pub alarm: bool,
 }
 
 /// Alerte à programmer dans le système.
@@ -28,9 +30,11 @@ pub struct Alert {
     pub at_millis: i64,
     pub list_name: String,
     pub item_text: Option<String>,
+    /// Sonne comme un réveil, même en silencieux, au lieu d'une simple notification.
+    pub alarm: bool,
 }
 
-const COLUMNS: &str = "SELECT id, list_id, item_id, starts_at, repeat FROM reminders WHERE deleted_at IS NULL";
+const COLUMNS: &str = "SELECT id, list_id, item_id, starts_at, repeat, alarm FROM reminders WHERE deleted_at IS NULL";
 
 struct Pending {
     alert: Alert,
@@ -57,6 +61,7 @@ impl Store {
         item_id: Option<&str>,
         starts_at: &str,
         repeat: Repeat,
+        alarm: bool,
     ) -> Result<Reminder> {
         self.summary(list_id)?;
         if let Some(item_id) = item_id
@@ -72,6 +77,7 @@ impl Store {
             item_id: item_id.map(Into::into),
             starts_at: starts_at.to_string(),
             repeat,
+            alarm,
         };
         let now = now();
         let tx = self.conn.transaction()?;
@@ -81,9 +87,9 @@ impl Store {
             params![list_id, item_id, now],
         )?;
         tx.execute(
-            "INSERT INTO reminders (id, list_id, item_id, starts_at, repeat, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-            params![reminder.id, list_id, item_id, reminder.starts_at, reminder.repeat.encode(), now],
+            "INSERT INTO reminders (id, list_id, item_id, starts_at, repeat, alarm, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+            params![reminder.id, list_id, item_id, reminder.starts_at, reminder.repeat.encode(), alarm, now],
         )?;
         tx.commit()?;
         Ok(reminder)
@@ -188,7 +194,8 @@ impl Store {
                          ELSE l.kind = 'routine' AND (
                              SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(checked_at) FROM items
                              WHERE list_id = l.id AND deleted_at IS NULL)
-                    END
+                    END,
+                    r.alarm
              FROM reminders r
              JOIN lists l ON l.id = r.list_id AND l.deleted_at IS NULL
              LEFT JOIN items i ON i.id = r.item_id
@@ -214,14 +221,30 @@ impl Store {
              WHERE id = ?1 AND deleted_at IS NULL",
             params![reminder_id, occurrence, now],
         )?)?;
-        tx.execute(
-            "UPDATE items SET checked_at = ?2, updated_at = ?2
+        // Un élément déjà coché a déjà rapporté ses points.
+        let already_checked: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM reminders r JOIN items i ON i.id = r.item_id
+                            WHERE r.id = ?1 AND i.checked_at IS NOT NULL)",
+            [reminder_id],
+            |r| r.get(0),
+        )?;
+        let checked: Option<String> = tx
+            .query_row(
+                "UPDATE items SET checked_at = ?2, updated_at = ?2
              WHERE checked_at IS NULL AND deleted_at IS NULL
                AND id = (SELECT item_id FROM reminders WHERE id = ?1)
                AND (list_id IN (SELECT id FROM lists WHERE kind = 'routine')
-                    OR EXISTS (SELECT 1 FROM reminders WHERE id = ?1 AND repeat = 'never'))",
-            params![reminder_id, now],
-        )?;
+                    OR EXISTS (SELECT 1 FROM reminders WHERE id = ?1 AND repeat = 'never'))
+             RETURNING id",
+                params![reminder_id, now],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match checked {
+            Some(item_id) => game::item_checked(&tx, &item_id, now)?,
+            None if !already_checked => game::occurrence_done(&tx, reminder_id, &occurrence, now)?,
+            None => {}
+        }
         tx.commit()?;
         Ok(())
     }
@@ -270,6 +293,7 @@ fn read_reminder(row: &Row) -> rusqlite::Result<Reminder> {
         item_id: row.get(2)?,
         starts_at: row.get(3)?,
         repeat: read_repeat(row, 4)?,
+        alarm: row.get(5)?,
     })
 }
 
@@ -287,6 +311,7 @@ fn read_pending(row: &Row) -> rusqlite::Result<Pending> {
             at_millis: 0,
             list_name: row.get(3)?,
             item_text: row.get(4)?,
+            alarm: row.get(13)?,
         },
         done: row.get(12)?,
         routine: row.get(11)?,

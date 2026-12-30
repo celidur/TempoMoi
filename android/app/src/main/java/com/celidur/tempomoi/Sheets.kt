@@ -49,12 +49,14 @@ private val sentences = KeyboardOptions(KeyboardCapitalization.Sentences, imeAct
 
 /** Crée une liste quand `list` est `null`, sinon la modifie. */
 @Composable
-fun ListSheet(list: ListSummary?, model: AppViewModel, onDismiss: () -> Unit) {
+fun ListSheet(list: ListSummary?, state: UiState, model: AppViewModel, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(list?.name.orEmpty()) }
     var kind by rememberSaveable { mutableStateOf(list?.kind ?: ListKind.SIMPLE) }
     // Tant que rien n'est choisi, la couleur et l'icône suivent le type.
     var pickedColor by rememberSaveable { mutableStateOf(list?.color) }
     var pickedIcon by rememberSaveable { mutableStateOf(list?.icon) }
+    val wasInGame = list != null && list.id in state.inGame
+    var inGame by rememberSaveable { mutableStateOf(wasInGame) }
     val color = pickedColor ?: kind.style.color
     val icon = pickedIcon ?: kind.style.icon
 
@@ -62,7 +64,7 @@ fun ListSheet(list: ListSummary?, model: AppViewModel, onDismiss: () -> Unit) {
         val save = {
             if (name.isNotBlank()) {
                 if (list == null) model.createList(name, kind, color, icon)
-                else model.updateList(list.id, name, color, icon)
+                else model.updateList(list.id, name, color, icon, inGame.takeIf { it != wasInGame })
                 close()
             }
         }
@@ -110,6 +112,10 @@ fun ListSheet(list: ListSummary?, model: AppViewModel, onDismiss: () -> Unit) {
                     }
                 }
             }
+        }
+        if (state.playing && list != null && list.kind != ListKind.TEMPLATE) {
+            if (list.kind == ListKind.ROUTINE) SwitchRow(R.string.routine_in_game, inGame) { inGame = it }
+            else SwitchRow(R.string.list_in_game, inGame, R.string.list_in_game_text) { inGame = it }
         }
         SaveButton(name.isNotBlank(), onClick = save)
     }

@@ -118,4 +118,72 @@
     <string name="error_empty">Écrivez d’abord un texte.</string>
     <string name="error_storage">L’enregistrement a échoué. Réessayez.</string>
     <string name="error_open">Impossible d’ouvrir vos listes.</string>
+
+    <string name="game">Jeu</string>
+    <string name="game_mode">Mode jeu</string>
+    <string name="game_mode_text">Chaque tâche faite rapporte des points et frappe le boss du jour.</string>
+    <string name="game_boss">Boss du jour</string>
+    <string name="game_losses">Perdre des points</string>
+    <string name="game_losses_text">Le boss en mange s’il n’est pas battu.</string>
+    <string name="game_rewards">Récompenses</string>
+    <string name="game_study">Grosses journées d’étude</string>
+    <string name="game_goal">Tâches par jour</string>
+    <string name="less">Moins</string>
+    <string name="more">Plus</string>
+    <string name="routine_in_game">Compte dans le jeu</string>
+    <string name="list_in_game">Compter tous les éléments dans le jeu</string>
+    <string name="list_in_game_text">Les éléments avec un rappel comptent toujours.</string>
+    <string-array name="bosses">
+        <item>Baron Flemme</item>
+        <item>Comte Demain</item>
+        <item>Dame Procrastine</item>
+        <item>Sire Scroll</item>
+        <item>Roi Canapé</item>
+        <item>Capitaine Plus-Tard</item>
+        <item>Duc Oreiller</item>
+    </string-array>
+    <string name="boss_beaten">Battu ! Vos points sont à l’abri.</string>
+    <string name="boss_beaten_safe">Battu pour aujourd’hui !</string>
+    <string name="understood">Compris</string>
+    <string name="study_day">Grosse journée d’étude</string>
+    <string name="study_text">Deux tâches de plus aujourd’hui, et un butin doublé. Les récompenses attendent la fin.</string>
+    <string name="study_plain_text">Deux tâches de plus aujourd’hui, avant de prendre une récompense.</string>
+    <string name="study_confirm">Ce choix tient jusqu’à demain.</string>
+    <string name="study_start">Commencer</string>
+    <string name="study_done">Objectif atteint, les récompenses sont ouvertes.</string>
+    <string name="new_reward">Nouvelle récompense</string>
+    <string name="edit_reward">Modifier la récompense</string>
+    <string name="cost">Prix en points</string>
+    <string name="cost_error">Entre 1 et 9999.</string>
+    <string name="no_rewards">Ajoutez ce qui vous fait envie, et son prix.</string>
+    <string name="take_reward">Prendre : %1$s</string>
+    <string name="reward_bought">Récompense méritée, profitez-en !</string>
+    <string name="reward_deleted">Récompense supprimée</string>
+    <string name="error_game">Cette action n’est plus possible dans le jeu.</string>
+    <string name="error_points">Il vous manque des points.</string>
+    <plurals name="points">
+        <item quantity="one">%d point</item>
+        <item quantity="many">%d points</item>
+        <item quantity="other">%d points</item>
+    </plurals>
+    <plurals name="boss_left">
+        <item quantity="one">Encore %d tâche pour le battre.</item>
+        <item quantity="many">Encore %d tâches pour le battre.</item>
+        <item quantity="other">Encore %d tâches pour le battre.</item>
+    </plurals>
+    <plurals name="boss_threat">
+        <item quantity="one">Sinon, il mangera %d point.</item>
+        <item quantity="many">Sinon, il mangera %d points.</item>
+        <item quantity="other">Sinon, il mangera %d points.</item>
+    </plurals>
+    <plurals name="study_left">
+        <item quantity="one">Encore %d tâche avant les récompenses.</item>
+        <item quantity="many">Encore %d tâches avant les récompenses.</item>
+        <item quantity="other">Encore %d tâches avant les récompenses.</item>
+    </plurals>
+    <plurals name="bite">
+        <item quantity="one">Le boss vous a mangé %d point.</item>
+        <item quantity="many">Le boss vous a mangé %d points.</item>
+        <item quantity="other">Le boss vous a mangé %d points.</item>
+    </plurals>
 </resources>

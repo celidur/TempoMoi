@@ -103,6 +103,10 @@ extension ListKind {
     }
 }
 
+extension Color {
+    init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
+}
+
 extension String {
     var isBlank: Bool { allSatisfy(\.isWhitespace) }
 }

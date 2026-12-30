@@ -23,6 +23,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import uniffi.tempomoi_ffi.Alert
+import uniffi.tempomoi_ffi.Game
 import uniffi.tempomoi_ffi.ListSummary
 import uniffi.tempomoi_ffi.Store
 import uniffi.tempomoi_ffi.StoreException
@@ -112,6 +113,16 @@ class Reminders(private val app: Application) {
     }
 
     /** À lire après `catchUp`, pour que les cases des routines soient à jour. */
+    val zone: String get() = TimeZone.getDefault().id
+
+    fun game(store: Store): Game? =
+        try {
+            store.game(zone, clock())
+        } catch (e: StoreException.InvalidReminder) {
+            Log.e(TAG, "Partie illisible", e)
+            null
+        }
+
     fun today(store: Store): Today =
         try {
             store.today(TimeZone.getDefault().id, clock())

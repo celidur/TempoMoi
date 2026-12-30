@@ -24,7 +24,7 @@ struct TodayView: View {
 
     @ViewBuilder private var content: some View {
         if let today = model.today {
-            if today.late.isEmpty, today.routines.isEmpty, today.upcoming.isEmpty {
+            if !showsGame, today.late.isEmpty, today.routines.isEmpty, today.upcoming.isEmpty {
                 ContentUnavailableView {
                     Label("Rien de prévu aujourd’hui", systemImage: "calendar")
                 } description: {
@@ -42,8 +42,34 @@ struct TodayView: View {
         }
     }
 
+    private var showsGame: Bool {
+        guard let game = model.game, game.settings.enabled else { return false }
+        return game.settings.boss || game.bite != nil
+    }
+
+    @ViewBuilder private func gameSections(_ game: Game) -> some View {
+        if let bite = game.bite {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Le boss vous a mangé \(Int(bite.points)) points.")
+                    Button { model.dismissBite() } label: { Text("Compris").frame(minHeight: 32) }
+                        .buttonStyle(.bordered)
+                        .foregroundStyle(Color.primary)
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        if game.settings.boss {
+            Section {
+                Button { model.tab = .game } label: { BossCard(game: game).contentShape(.rect) }
+                    .buttonStyle(.plain)
+            }
+        }
+    }
+
     private func sections(_ today: Today) -> some View {
         List {
+            if showsGame, let game = model.game { gameSections(game) }
             if !today.late.isEmpty {
                 Section("En retard") {
                     ForEach(today.late, id: \.reminderId) { LateRow(model: model, alert: $0) }
@@ -188,6 +214,7 @@ struct LoadFailedView: View {
 struct SettingsEditor: View {
     let model: AppModel
     @State private var dayStart: Date
+    @State private var game: GameSettings?
 
     init(model: AppModel) {
         self.model = model
@@ -195,18 +222,20 @@ struct SettingsEditor: View {
         let (hour, minute) = (model.dayStart / 60, model.dayStart % 60)
         let time = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: midnight)
         _dayStart = State(initialValue: time ?? midnight)
+        _game = State(initialValue: model.game?.settings)
     }
 
     var body: some View {
         EditorForm(title: "Réglages", action: "Enregistrer", canSave: true) {
             let time = Calendar.current.dateComponents([.hour, .minute], from: dayStart)
-            model.setDayStart(minutes: (time.hour ?? 0) * 60 + (time.minute ?? 0))
+            model.setDayStart(minutes: (time.hour ?? 0) * 60 + (time.minute ?? 0), game: game)
         } fields: {
             Section {
                 DatePicker("Début de journée", selection: $dayStart, displayedComponents: .hourAndMinute)
             } footer: {
                 Text("Les routines se remettent à zéro à cette heure.")
             }
+            if let settings = Binding($game) { GameSettingsSection(settings: settings) }
         }
     }
 }

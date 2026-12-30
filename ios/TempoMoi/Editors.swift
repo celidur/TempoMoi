@@ -10,6 +10,7 @@ struct ListEditor: View {
     @State private var color: String
     @State private var icon: String
     @State private var styleChosen = false
+    @State private var inGame: Bool
     @FocusState private var nameFocused: Bool
 
     init(model: AppModel, list: ListSummary?) {
@@ -20,6 +21,7 @@ struct ListEditor: View {
         _kind = State(initialValue: kind)
         _color = State(initialValue: list?.color ?? kind.defaultColor.rawValue)
         _icon = State(initialValue: list?.icon ?? kind.defaultIcon.rawValue)
+        _inGame = State(initialValue: list.map { model.inGame.contains($0.id) } ?? false)
     }
 
     var body: some View {
@@ -79,6 +81,17 @@ struct ListEditor: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
+            if model.playing, let list, list.kind != .template {
+                Section {
+                    if list.kind == .routine {
+                        Toggle("Compte dans le jeu", isOn: $inGame)
+                    } else {
+                        Toggle("Compter tous les éléments dans le jeu", isOn: $inGame)
+                    }
+                } footer: {
+                    if list.kind == .simple { Text("Les éléments avec un rappel comptent toujours.") }
+                }
+            }
         }
         .onAppear { nameFocused = list == nil }
         .onChange(of: kind) { _, kind in
@@ -101,7 +114,8 @@ struct ListEditor: View {
 
     private func save() {
         if let list {
-            model.updateList(id: list.id, name: name, color: color, icon: icon)
+            let changed = inGame != model.inGame.contains(list.id)
+            model.updateList(id: list.id, name: name, color: color, icon: icon, inGame: changed ? inGame : nil)
         } else {
             model.createList(name: name, kind: kind, color: color, icon: icon)
         }

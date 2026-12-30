@@ -50,6 +50,11 @@ struct RootView: View {
             lists
                 .tabItem { Label("Listes", systemImage: "checklist") }
                 .tag(HomeTab.lists)
+            if model.playing {
+                GameView(model: model)
+                    .tabItem { Label("Jeu", systemImage: "trophy") }
+                    .tag(HomeTab.game)
+            }
         }
         // Relire reprogramme aussi les alertes.
         .onChange(of: scenePhase) { _, phase in
@@ -62,6 +67,8 @@ struct RootView: View {
                 case .newList: ListEditor(model: model, list: nil)
                 case .list(let list): ListEditor(model: model, list: list)
                 case .item(let item): ItemEditor(model: model, item: item)
+                case .newReward: RewardEditor(model: model, reward: nil)
+                case .reward(let reward): RewardEditor(model: model, reward: reward)
                 case .settings: SettingsEditor(model: model)
                 case .reminder(let list): ReminderSheet(model: model, list: list)
                 }

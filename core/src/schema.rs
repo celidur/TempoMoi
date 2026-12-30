@@ -54,6 +54,32 @@ CREATE TABLE settings (
 ALTER TABLE reminders ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;
 UPDATE reminders SET created_at = updated_at;
 ",
+    "
+CREATE TABLE game_points (
+    kind      TEXT NOT NULL,
+    source    TEXT NOT NULL,
+    target_id TEXT,
+    amount    INTEGER NOT NULL,
+    at        INTEGER NOT NULL,
+    needed    INTEGER,
+    PRIMARY KEY (kind, source)
+) STRICT;
+
+CREATE INDEX game_points_by_date ON game_points(kind, at);
+
+CREATE TABLE rewards (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    cost       INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+) STRICT;
+
+ALTER TABLE lists ADD COLUMN in_game INTEGER;
+",
+    "
+ALTER TABLE reminders ADD COLUMN alarm INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 pub(crate) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {

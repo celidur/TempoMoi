@@ -5,6 +5,9 @@ extension ListSummary: Identifiable {}
 extension Item: Identifiable {}
 
 struct Undo {
+    /// À la place de `listID`, pour l'écran du jeu.
+    static let gameScreen = "game"
+
     let id = UUID()
     let message: String
     /// Liste dont l'écran affiche le bandeau, `nil` pour l'écran des listes.
@@ -18,6 +21,8 @@ enum Sheet: Identifiable {
     case item(Item)
     case reminder(ListSummary)
     case settings
+    case newReward
+    case reward(Reward)
 
     var id: String {
         switch self {
@@ -26,12 +31,14 @@ enum Sheet: Identifiable {
         case .item(let item): item.id
         case .reminder(let list): "reminder-\(list.id)"
         case .settings: "settings"
+        case .newReward: "new-reward"
+        case .reward(let reward): reward.id
         }
     }
 }
 
 enum HomeTab {
-    case today, lists
+    case today, lists, game
 }
 
 @MainActor @Observable
@@ -42,6 +49,10 @@ final class AppModel {
     private(set) var today: Today?
     /// En minutes après minuit.
     private(set) var dayStart = 0
+    private(set) var game: Game?
+    private(set) var rewards: [Reward] = []
+    /// Listes qui comptent en entier dans le jeu.
+    private(set) var inGame: Set<String> = []
     private(set) var loadFailed = false
     var undo: Undo?
     var sheet: Sheet?
@@ -62,7 +73,15 @@ final class AppModel {
     }
 
     /// Liste ouverte à l'écran, dont `detail` garde le contenu.
-    var openList: String? { tab == .today ? todayList : selection }
+    var openList: String? {
+        switch tab {
+        case .today: todayList
+        case .lists: selection
+        case .game: nil
+        }
+    }
+
+    var playing: Bool { game?.settings.enabled == true }
 
     var selectedList: ListSummary? {
         lists?.first { $0.id == selection }
@@ -105,9 +124,12 @@ final class AppModel {
     }
 
     @discardableResult
-    func setDayStart(minutes: Int) -> Task<Void?, Never> {
-        perform {
+    func setDayStart(minutes: Int, game: GameSettings? = nil) -> Task<Void?, Never> {
+        let now = clock().millis
+        return perform {
             try $0.setDayStart(minutes: UInt32(minutes))
+            guard let game, try game != $0.gameSettings() else { return }
+            try $0.setGameSettings(settings: game, timeZone: TimeZone.current.identifier, nowMillis: now)
         } then: {
             self.sheet = nil
         }
@@ -134,10 +156,14 @@ final class AppModel {
         }
     }
 
+    /// `inGame` vaut `nil` pour ne pas y toucher.
     @discardableResult
-    func updateList(id: String, name: String, color: String, icon: String) -> Task<ListSummary?, Never> {
+    func updateList(
+        id: String, name: String, color: String, icon: String, inGame: Bool? = nil
+    ) -> Task<ListSummary?, Never> {
         perform {
-            try $0.updateList(id: id, name: name, color: color, icon: icon)
+            if let inGame { try $0.setListInGame(listId: id, inGame: inGame) }
+            return try $0.updateList(id: id, name: name, color: color, icon: icon)
         } then: { _ in
             self.sheet = nil
         }
@@ -224,6 +250,56 @@ final class AppModel {
         detail?.items = open + items.filter(\.checked)
         let target = Self.finalIndex(from: from, to: destination)
         return perform { try $0.moveItem(id: id, toIndex: target) }
+    }
+
+    // MARK: Jeu
+
+    @discardableResult
+    func startStudyDay() -> Task<Void?, Never> {
+        let now = clock().millis
+        return perform { try $0.startStudyDay(timeZone: TimeZone.current.identifier, nowMillis: now) }
+    }
+
+    @discardableResult
+    func dismissBite() -> Task<Void?, Never> {
+        perform { try $0.dismissBite() }
+    }
+
+    /// Ajoute une récompense quand `id` est `nil`.
+    @discardableResult
+    func saveReward(id: String?, name: String, cost: UInt32) -> Task<Void?, Never> {
+        perform {
+            if let id {
+                try $0.updateReward(id: id, name: name, cost: cost)
+            } else {
+                _ = try $0.addReward(name: name, cost: cost)
+            }
+        } then: {
+            self.sheet = nil
+        }
+    }
+
+    @discardableResult
+    func deleteReward(_ reward: Reward) -> Task<Void?, Never> {
+        perform {
+            try $0.deleteReward(id: reward.id)
+        } then: {
+            self.offerUndo(String(localized: "« \(reward.name) » supprimée"), listID: Undo.gameScreen) {
+                try $0.restoreReward(id: reward.id)
+            }
+        }
+    }
+
+    @discardableResult
+    func buyReward(_ reward: Reward) -> Task<String?, Never> {
+        let now = clock().millis
+        return perform {
+            try $0.buyReward(id: reward.id, timeZone: TimeZone.current.identifier, nowMillis: now)
+        } then: { purchase in
+            self.offerUndo(String(localized: "Récompense méritée, profitez-en !"), listID: Undo.gameScreen) {
+                try $0.cancelPurchase(purchaseId: purchase)
+            }
+        }
     }
 
     // MARK: Rappels
@@ -360,6 +436,9 @@ final class AppModel {
             if nextAlerts != snapshot.nextAlerts { nextAlerts = snapshot.nextAlerts }
             if today != snapshot.today { today = snapshot.today }
             dayStart = snapshot.dayStart
+            if game != snapshot.game { game = snapshot.game }
+            if rewards != snapshot.rewards { rewards = snapshot.rewards }
+            if inGame != snapshot.inGame { inGame = snapshot.inGame }
             // Le détail reste affiché pendant le retour à l'écran précédent.
             if openList != nil, detail != snapshot.detail { detail = snapshot.detail }
         }
@@ -383,6 +462,8 @@ final class AppModel {
         case StoreError.NotFound: String(localized: "Cet élément n’existe plus.")
         case StoreError.EmptyText: String(localized: "Le texte est vide.")
         case StoreError.InvalidReminder: String(localized: "Cette date ou cette répétition n’est pas valide.")
+        case StoreError.InvalidGame: String(localized: "Cette action n’est plus possible dans le jeu.")
+        case StoreError.NotEnoughPoints: String(localized: "Il vous manque des points.")
         case StoreError.Database(let reason): String(localized: "Problème de base de données : \(reason)")
         default: error.localizedDescription
         }
@@ -396,6 +477,9 @@ private struct Snapshot: Sendable {
     let nextAlerts: [ReminderTarget: Date]
     let today: Today
     let dayStart: Int
+    let game: Game
+    let rewards: [Reward]
+    let inGame: Set<String>
 
     init(_ store: Store, openList: String?, now date: Date) throws {
         let (zone, now) = (TimeZone.current.identifier, date.millis)
@@ -410,6 +494,9 @@ private struct Snapshot: Sendable {
         )
         today = try store.today(timeZone: zone, nowMillis: now)
         dayStart = Int(try store.dayStart())
+        game = try store.game(timeZone: zone, nowMillis: now)
+        rewards = try store.rewards()
+        inGame = Set(try lists.map(\.id).filter { try store.listInGame(listId: $0) })
     }
 }
 
