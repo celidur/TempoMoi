@@ -5,10 +5,10 @@ final class TempoMoiUITests: XCTestCase {
     func testCreatesListThenAddsMovesAndChecksItems() throws {
         let app = launch()
         XCTAssert(app.staticTexts["Rien de prévu aujourd’hui"].waitForExistence(timeout: 15))
-        try inspectInBothAppearances("aujourdhui-vide", in: app)
+        try inspectInBothAppearances("aujourdhui-vide", in: app, except: .dynamicType)
         app.buttons["Voir mes listes"].tap()
         XCTAssert(app.staticTexts["Aucune liste"].waitForExistence(timeout: 5))
-        try inspectInBothAppearances("vide", in: app)
+        try inspectInBothAppearances("vide", in: app, except: .dynamicType)
 
         app.buttons["Créer une liste"].tap()
         createList("Courses", in: app) { self.attachScreenshot("edition") }
@@ -274,31 +274,36 @@ final class TempoMoiUITests: XCTestCase {
             .matching(NSPredicate(format: "label == %@ AND value == %@", text, state)).firstMatch
     }
 
-    private func inspectInBothAppearances(_ name: String, in app: XCUIApplication) throws {
+    /// `ContentUnavailableView` limite elle-même la taille de ses textes : ses écrans excluent `.dynamicType`.
+    private func inspectInBothAppearances(
+        _ name: String, in app: XCUIApplication, except excluded: XCUIAccessibilityAuditType = []
+    ) throws {
         attachScreenshot("\(name)-clair")
-        try audit(app)
+        try audit(app, except: excluded)
         XCUIDevice.shared.appearance = .dark
         attachScreenshot("\(name)-sombre")
-        try audit(app)
+        try audit(app, except: excluded)
         XCUIDevice.shared.appearance = .light
     }
 
     /// Relance un audit que le simulateur n'a pas fini à temps, jamais un audit qui a trouvé un problème.
-    private func audit(_ app: XCUIApplication, attempts: Int = 3) throws {
+    private func audit(
+        _ app: XCUIApplication, except excluded: XCUIAccessibilityAuditType = [], attempts: Int = 3
+    ) throws {
         do {
-            try runAudit(app)
+            try runAudit(app, except: excluded)
         } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit"
             && error.code == -56 && attempts > 1 {
             Thread.sleep(forTimeInterval: 5)
-            try audit(app, attempts: attempts - 1)
+            try audit(app, except: excluded, attempts: attempts - 1)
         }
     }
 
-    private func runAudit(_ app: XCUIApplication) throws {
+    private func runAudit(_ app: XCUIApplication, except excluded: XCUIAccessibilityAuditType) throws {
         // Un audit liste tous ses problèmes, pas seulement le premier.
         continueAfterFailure = true
         defer { continueAfterFailure = false }
-        try app.performAccessibilityAudit { issue in
+        try app.performAccessibilityAudit(for: .all.subtracting(excluded)) { issue in
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
             let ignored = issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
