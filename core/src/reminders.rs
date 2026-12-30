@@ -2,7 +2,7 @@ use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::{
-    Error, Repeat, Result, Store,
+    Error, Repeat, Result, Store, game,
     store::{changed, new_id, now},
 };
 
@@ -214,14 +214,30 @@ impl Store {
              WHERE id = ?1 AND deleted_at IS NULL",
             params![reminder_id, occurrence, now],
         )?)?;
-        tx.execute(
-            "UPDATE items SET checked_at = ?2, updated_at = ?2
+        // Un élément déjà coché a déjà rapporté ses points.
+        let already_checked: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM reminders r JOIN items i ON i.id = r.item_id
+                            WHERE r.id = ?1 AND i.checked_at IS NOT NULL)",
+            [reminder_id],
+            |r| r.get(0),
+        )?;
+        let checked: Option<String> = tx
+            .query_row(
+                "UPDATE items SET checked_at = ?2, updated_at = ?2
              WHERE checked_at IS NULL AND deleted_at IS NULL
                AND id = (SELECT item_id FROM reminders WHERE id = ?1)
                AND (list_id IN (SELECT id FROM lists WHERE kind = 'routine')
-                    OR EXISTS (SELECT 1 FROM reminders WHERE id = ?1 AND repeat = 'never'))",
-            params![reminder_id, now],
-        )?;
+                    OR EXISTS (SELECT 1 FROM reminders WHERE id = ?1 AND repeat = 'never'))
+             RETURNING id",
+                params![reminder_id, now],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match checked {
+            Some(item_id) => game::item_checked(&tx, &item_id, now)?,
+            None if !already_checked => game::occurrence_done(&tx, reminder_id, &occurrence, now)?,
+            None => {}
+        }
         tx.commit()?;
         Ok(())
     }

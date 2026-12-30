@@ -70,11 +70,12 @@ fun TodayScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState
                 },
             )
         },
-        bottomBar = { TabBar(Tab.TODAY, model::show) },
+        bottomBar = { TabBar(Tab.TODAY, state.playing, model::show) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         val today = state.today ?: return@Scaffold
-        if (today.late.isEmpty() && today.routines.isEmpty() && today.upcoming.isEmpty()) EmptyState(
+        val game = state.game?.takeIf { state.playing && (it.settings.boss || it.bite != null) }
+        if (game == null && today.late.isEmpty() && today.routines.isEmpty() && today.upcoming.isEmpty()) EmptyState(
             R.drawable.ic_today,
             stringResource(R.string.nothing_today_title),
             stringResource(R.string.nothing_today_text),
@@ -86,6 +87,10 @@ fun TodayScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            game?.bite?.let { bite -> item("bite") { BiteCard(bite, Modifier.animateItem(), model::dismissBite) } }
+            if (game?.settings?.boss == true) item("boss") {
+                BossCard(game, Modifier.animateItem().padding(top = 4.dp)) { model.show(Tab.GAME) }
+            }
             section(R.string.late, today.late, { "late-${it.reminderId}" }) { alert, modifier ->
                 LateRow(alert, model, modifier)
             }
@@ -97,7 +102,7 @@ fun TodayScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState
             }
         }
     }
-    if (settings) SettingsSheet(state.dayStart, model) { settings = false }
+    if (settings) SettingsSheet(state, model) { settings = false }
 }
 
 private fun <T> LazyListScope.section(
@@ -198,9 +203,9 @@ private fun UpcomingRow(alert: Alert, modifier: Modifier, onClick: () -> Unit) =
 }
 
 @Composable
-private fun SettingsSheet(dayStart: Int, model: AppViewModel, onDismiss: () -> Unit) {
+private fun SettingsSheet(state: UiState, model: AppViewModel, onDismiss: () -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
-    val time = LocalTime.MIDNIGHT.plusMinutes(dayStart.toLong())
+    val time = LocalTime.MIDNIGHT.plusMinutes(state.dayStart.toLong())
     FormSheet(stringResource(R.string.settings), onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // Le jour ne compte pas : seule l'heure est affichée.
@@ -212,6 +217,7 @@ private fun SettingsSheet(dayStart: Int, model: AppViewModel, onDismiss: () -> U
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        state.game?.settings?.let { GameSettingsForm(it, model::setGameSettings) }
     }
     if (picking) TimeDialog(time, { picking = false }) { model.setDayStart(it.hour * 60 + it.minute) }
 }

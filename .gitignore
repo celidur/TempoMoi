@@ -10,3 +10,4 @@
 /ios/build
 /ios/*.xcodeproj
 .DS_Store
+.kotlin/

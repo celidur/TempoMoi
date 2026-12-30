@@ -136,6 +136,9 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, state: UiState, model: 
                         )
                     },
                 )
+                state.game?.takeIf { state.playing && it.settings.boss && !template && list.id in state.inGame }?.let {
+                    BossCard(it, Modifier.readableWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), compact = true)
+                }
                 if (template && !items.isNullOrEmpty()) Button(
                     { copying = true },
                     Modifier.readableWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -213,7 +216,7 @@ fun DetailScreen(list: ListSummary?, items: List<Item>?, state: UiState, model: 
     }
 
     if (copying) CopySheet(list, model) { copying = false }
-    if (editingList) ListSheet(list, model) { editingList = false }
+    if (editingList) ListSheet(list, state, model) { editingList = false }
     items?.find { it.id == editingItem }?.let { item ->
         ItemSheet(
             item,

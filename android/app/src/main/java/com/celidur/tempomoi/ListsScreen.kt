@@ -75,7 +75,7 @@ fun ListsScreen(lists: List<ListSummary>, state: UiState, model: AppViewModel, s
                 containerColor = MaterialTheme.colorScheme.primary,
             ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.new_list)) }
         },
-        bottomBar = { TabBar(Tab.LISTS, model::show) },
+        bottomBar = { TabBar(Tab.LISTS, state.playing, model::show) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (lists.isEmpty()) EmptyState(
@@ -114,7 +114,7 @@ fun ListsScreen(lists: List<ListSummary>, state: UiState, model: AppViewModel, s
 
     editing?.let { id ->
         val list = lists.find { it.id == id }
-        if (list != null || id == NEW_LIST) ListSheet(list, model) { editing = null }
+        if (list != null || id == NEW_LIST) ListSheet(list, state, model) { editing = null }
     }
     reminding?.let { ReminderSheet(it, state.access, model) { reminding = null } }
 }

@@ -1,6 +1,34 @@
 {
   "sourceLanguage": "fr",
   "strings": {
+    "%lld points": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld point"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de points"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld points"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld sur %lld": {
       "localizations": {
         "fr": {
@@ -70,20 +98,34 @@
     "Action impossible": {},
     "Ajouter": {},
     "Ajouter un élément": {},
+    "Ajoutez ce qui vous fait envie, et son prix.": {},
     "Ajoutez un premier élément ci-dessous.": {},
     "Annuler": {},
     "Aucun": {},
     "Aucun élément": {},
     "Aucune liste": {},
     "Aujourd’hui": {},
+    "Baron Flemme": {},
+    "Battu pour aujourd’hui !": {},
+    "Battu ! Vos points sont à l’abri.": {},
     "Bleu": {},
+    "Boss du jour": {},
+    "Capitaine Plus-Tard": {},
+    "Ce choix tient jusqu’à demain.": {},
     "Cet élément n’existe plus.": {},
+    "Cette action n’est plus possible dans le jeu.": {},
     "Cette date est déjà passée.": {},
     "Cette date ou cette répétition n’est pas valide.": {},
     "Chaque jour": {},
     "Chaque mois": {},
+    "Chaque tâche faite rapporte des points et frappe le boss du jour.": {},
     "Chariot": {},
     "Choisissez une liste": {},
+    "Commencer": {},
+    "Compris": {},
+    "Compte dans le jeu": {},
+    "Compter tous les éléments dans le jeu": {},
+    "Comte Demain": {},
     "Couleur": {},
     "Courses, valise, routine du matin : commencez par une première liste.": {},
     "Créer": {},
@@ -91,30 +133,126 @@
     "Créer une liste": {},
     "Cœur": {},
     "C’est l’heure": {},
+    "Dame Procrastine": {},
     "Date": {},
+    "Deux tâches de plus aujourd’hui, avant de prendre une récompense.": {},
+    "Deux tâches de plus aujourd’hui, et un butin doublé. Les récompenses attendent la fin.": {},
+    "Duc Oreiller": {},
     "Début de journée": {},
     "Effacer": {},
     "Effacer les éléments terminés": {},
     "En retard": {},
+    "Encore %lld tâches avant les récompenses.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâche avant les récompenses."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâches avant les récompenses."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâches avant les récompenses."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Encore %lld tâches pour le battre.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâche pour le battre."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâches pour le battre."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld tâches pour le battre."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Enregistrer": {},
+    "Entre 1 et 9999.": {},
     "Facultative": {},
     "Fait": {},
     "Fait : %@": {},
     "Gris": {},
+    "Grosse journée d’étude": {},
+    "Grosses journées d’étude": {},
     "Heure": {},
     "Icône": {},
     "Icône liste": {},
+    "Il vous manque des points.": {},
     "Jamais": {},
+    "Jeu": {},
     "Jours de la semaine": {},
+    "Le boss mange des points s’il n’est pas battu.": {},
+    "Le boss vous a mangé %lld points.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Le boss vous a mangé %lld point."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Le boss vous a mangé %lld points."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Le boss vous a mangé %lld points."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Le rappel est enregistré, mais il ne sonnera pas tant que les notifications sont désactivées.": {},
     "Le texte est vide.": {},
     "Les routines se remettent à zéro à cette heure.": {},
+    "Les éléments avec un rappel comptent toujours.": {},
     "Liste": {},
     "Liste vide": {},
     "Listes": {},
     "Listes indisponibles": {},
     "Livre": {},
     "Maison": {},
+    "Mode jeu": {},
     "Modifier": {},
     "Modifier : %@": {},
     "Modifier la liste": {},
@@ -123,25 +261,84 @@
     "Note": {},
     "Notifications désactivées": {},
     "Nouvelle liste": {},
+    "Nouvelle récompense": {},
     "OK": {},
+    "Objectif atteint, les récompenses sont ouvertes.": {},
     "Options": {},
     "Orange": {},
     "Ouvrir les réglages": {},
+    "Perdre des points": {},
     "Plus tard": {},
     "Plus tard : %@": {},
     "Plus tard aujourd’hui": {},
+    "Prendre : %@, %lld points": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prendre : %1$@, %2$lld point"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Prendre : %1$@, %2$lld points"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Prix en points": {},
     "Problème de base de données : %@": {},
     "Quantité": {},
     "Rappel": {},
     "Rappel : %@": {},
     "Rien de prévu aujourd’hui": {},
+    "Roi Canapé": {},
     "Rouge": {},
     "Routine": {},
     "Routines": {},
+    "Récompense": {},
+    "Récompense méritée, profitez-en !": {},
+    "Récompenses": {},
     "Réessayer": {},
     "Réglages": {},
     "Réordonner": {},
     "Répétition": {},
+    "Sinon, il mangera %lld points.": {
+      "localizations": {
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sinon, il mangera %lld point."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sinon, il mangera %lld points."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sinon, il mangera %lld points."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Sire Scroll": {},
     "Soleil": {},
     "Supprimer": {},
     "Supprimer le rappel": {},
@@ -151,6 +348,7 @@
     "Tous les %lld jours": {},
     "Tous les N jours": {},
     "Type": {},
+    "Tâches par jour": {},
     "Utiliser ce modèle": {},
     "Valise": {},
     "Vert": {},

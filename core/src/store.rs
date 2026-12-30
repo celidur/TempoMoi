@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use uuid::Uuid;
 
-use crate::{Item, ListDetail, ListKind, ListSummary, schema};
+use crate::{Item, ListDetail, ListKind, ListSummary, game, schema};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -14,6 +14,10 @@ pub enum Error {
     EmptyText,
     #[error("date, heure ou répétition invalide")]
     InvalidReminder,
+    #[error("action impossible dans le jeu")]
+    InvalidGame,
+    #[error("pas assez de points")]
+    NotEnoughPoints,
     #[error("base de données : {0}")]
     Database(#[from] rusqlite::Error),
 }
@@ -130,11 +134,23 @@ impl Store {
     }
 
     pub fn set_checked(&mut self, id: &str, checked: bool) -> Result<()> {
+        if self.item(id)?.checked == checked {
+            return Ok(());
+        }
         let now = now();
-        changed(self.conn.execute(
-            "UPDATE items SET checked_at = ?2, updated_at = ?3 WHERE id = ?1 AND deleted_at IS NULL",
+        let tx = self.conn.transaction()?;
+        if !checked {
+            game::item_unchecked(&tx, id)?;
+        }
+        tx.execute(
+            "UPDATE items SET checked_at = ?2, updated_at = ?3 WHERE id = ?1",
             params![id, checked.then_some(now), now],
-        )?)
+        )?;
+        if checked {
+            game::item_checked(&tx, id, now)?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn delete_item(&mut self, id: &str) -> Result<()> {
@@ -181,7 +197,7 @@ impl Store {
             .ok_or(Error::NotFound)
     }
 
-    fn set_deleted(&mut self, table: &'static str, id: &str, deleted: bool) -> Result<()> {
+    pub(crate) fn set_deleted(&mut self, table: &'static str, id: &str, deleted: bool) -> Result<()> {
         let now = now();
         let sql = format!(
             "UPDATE {table} SET deleted_at = ?2, updated_at = ?3

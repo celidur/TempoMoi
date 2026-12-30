@@ -54,6 +54,10 @@ struct ListDetailView: View {
         let open = items.filter { !$0.checked }
         let done = items.filter(\.checked)
         return List {
+            if let game = model.game, game.settings.enabled, game.settings.boss,
+               !isTemplate, !items.isEmpty, model.inGame.contains(list.id) {
+                Section { BossCard(game: game, compact: true) }
+            }
             if isTemplate, !items.isEmpty {
                 Section {
                     Button {
