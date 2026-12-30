@@ -142,6 +142,24 @@ pub struct Reward {
     pub cost: u32,
 }
 
+/// Apparence de l'app. `System` suit le réglage du téléphone.
+#[derive(Debug, Clone, Copy, uniffi::Enum)]
+pub enum Theme {
+    System,
+    Light,
+    Dark,
+}
+
+/// Ce que l'import a ajouté ou modifié.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ImportSummary {
+    pub lists: u32,
+    pub items: u32,
+    pub reminders: u32,
+    /// La partie du fichier a été reprise, car ce téléphone n'en avait pas.
+    pub game: bool,
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {
     #[error("élément introuvable")]
@@ -154,6 +172,10 @@ pub enum StoreError {
     InvalidGame,
     #[error("pas assez de points")]
     NotEnoughPoints,
+    #[error("ce fichier n'est pas une sauvegarde valide")]
+    InvalidBackup,
+    #[error("ce fichier vient d'une version plus récente de l'app")]
+    NewerBackup,
     #[error("base de données : {reason}")]
     Database { reason: String },
 }
@@ -316,6 +338,35 @@ impl Store {
         Ok(self.lock().snooze_occurrence(&reminder_id, &occurrence, until_millis)?)
     }
 
+    // Réglages et sauvegarde
+
+    pub fn theme(&self) -> Result<Theme> {
+        Ok(match self.lock().theme()? {
+            core::Theme::System => Theme::System,
+            core::Theme::Light => Theme::Light,
+            core::Theme::Dark => Theme::Dark,
+        })
+    }
+
+    pub fn set_theme(&self, theme: Theme) -> Result<()> {
+        Ok(self.lock().set_theme(match theme {
+            Theme::System => core::Theme::System,
+            Theme::Light => core::Theme::Light,
+            Theme::Dark => core::Theme::Dark,
+        })?)
+    }
+
+    /// Toutes les données en JSON, sans ce qui a été supprimé.
+    pub fn export_backup(&self) -> Result<String> {
+        Ok(self.lock().export_backup()?)
+    }
+
+    /// Ajoute le contenu d'un fichier exporté, sans rien supprimer. En cas d'erreur, rien n'est modifié.
+    pub fn import_backup(&self, text: String) -> Result<ImportSummary> {
+        let done = self.lock().import_backup(&text)?;
+        Ok(ImportSummary { lists: done.lists, items: done.items, reminders: done.reminders, game: done.game })
+    }
+
     // Mode jeu
 
     pub fn game_settings(&self) -> Result<GameSettings> {
@@ -390,6 +441,8 @@ impl From<core::Error> for StoreError {
             core::Error::InvalidReminder => Self::InvalidReminder,
             core::Error::InvalidGame => Self::InvalidGame,
             core::Error::NotEnoughPoints => Self::NotEnoughPoints,
+            core::Error::InvalidBackup => Self::InvalidBackup,
+            core::Error::NewerBackup => Self::NewerBackup,
             core::Error::Database(e) => Self::Database { reason: e.to_string() },
         }
     }
