@@ -2,6 +2,7 @@ package com.celidur.tempomoi
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -179,10 +180,12 @@ fun MapCard(map: GameMap, companion: Pet?, onAdvance: () -> Unit) = Surface(
     MaterialTheme.colorScheme.surfaceContainer,
 ) {
     val zone = map.zone.toInt()
+    val dark = isSystemInDarkTheme()
     val color = companion?.let { accent(it.color) } ?: accent("blue")
     Column {
         Canvas(Modifier.fillMaxWidth().aspectRatio(320f / 150).clipToBounds().clearAndSetSemantics {}) {
             scale(size.width / 320, Offset.Zero) { drawZone(map, companion, color) }
+            if (dark) drawRect(Color.Black, alpha = 0.25f)
         }
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
             Text(zoneName(zone), style = MaterialTheme.typography.titleMedium)

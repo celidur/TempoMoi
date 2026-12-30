@@ -246,8 +246,8 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
         // Laisse finir le coup porté au boss : un texte qui s'efface manque de contraste.
         Thread.sleep(forTimeInterval: 2)
-        // L'audit se trompe sur la taille des textes : `testMapAndCompanionGrowWithTheSystemSize` les mesure.
-        try inspectInBothAppearances("jeu", in: app, except: [.dynamicType, .textClipped])
+        // L'audit se trompe sur la taille des textes : `testGameTextGrowsWithTheSystemSize` la vérifie.
+        try inspectInBothAppearances("jeu", in: app, except: .dynamicType)
 
         app.buttons["Modifier : Compagnon"].tap()
         let name = app.textFields["Nom"]
@@ -262,7 +262,7 @@ final class TempoMoiUITests: XCTestCase {
 
         scroll(to: app.buttons["Avancer, 200 points"], in: app)
         app.swipeUp(velocity: .slow)
-        try inspectInBothAppearances("jeu-carte", in: app, except: [.dynamicType, .textClipped])
+        try inspectInBothAppearances("jeu-carte", in: app, except: .dynamicType)
         let reward = app.buttons["Prendre : Un épisode de série, 60 points"]
         scroll(to: reward, in: app)
         reward.tap()
@@ -307,9 +307,11 @@ final class TempoMoiUITests: XCTestCase {
             app.buttons["Annuler"].tap()
             XCTAssert(app.textFields["Nom"].waitForNonExistence(timeout: 10))
 
+            // Coupé, le bouton resterait sur une ligne.
+            let step = app.buttons["Avancer, 200 points"]
             for text in ["Prairie des Débuts", "Étape 1 sur 5"] { measure(text, app.staticTexts[text]) }
-            // Un bouton désactivé reste présent, mais n'est pas touchable partout.
-            measure("Avancer", app.buttons["Avancer, 200 points"])
+            measure("Avancer", step)
+            if size == "AccessibilityXL" { XCTAssertGreaterThan(step.frame.height, 80) }
             attachScreenshot("jeu-carte-\(size)")
             app.terminate()
         }

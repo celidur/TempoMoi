@@ -153,6 +153,7 @@ struct MapCard: View {
     let map: GameMap
     let companion: Pet?
     let advance: () -> Void
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -167,9 +168,11 @@ struct MapCard: View {
                 drawing.draw(in: context)
             }
             .aspectRatio(320 / 150, contentMode: .fit)
+            .overlay { if scheme == .dark { Color.black.opacity(0.25) } }
             .clipped()
             .accessibilityHidden(true)
-            details.padding(16)
+            // Sinon, en gros caractères, le bouton est coupé au lieu de passer à la ligne.
+            details.padding(16).fixedSize(horizontal: false, vertical: true)
         }
     }
 
