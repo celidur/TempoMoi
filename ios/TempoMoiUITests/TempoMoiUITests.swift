@@ -5,10 +5,10 @@ final class TempoMoiUITests: XCTestCase {
     func testCreatesListThenAddsMovesAndChecksItems() throws {
         let app = launch()
         XCTAssert(app.staticTexts["Rien de prévu aujourd’hui"].waitForExistence(timeout: 15))
-        attachScreenshot("aujourdhui-vide")
+        try inspectInBothAppearances("aujourdhui-vide", in: app)
         app.buttons["Voir mes listes"].tap()
         XCTAssert(app.staticTexts["Aucune liste"].waitForExistence(timeout: 5))
-        attachScreenshot("vide")
+        try inspectInBothAppearances("vide", in: app)
 
         app.buttons["Créer une liste"].tap()
         createList("Courses", in: app) { self.attachScreenshot("edition") }

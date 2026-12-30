@@ -157,6 +157,10 @@ struct ReminderTests {
         #expect(list.body == "C’est l’heure")
     }
 
+    @Test func writesTimesTheSameWayEverywhere() {
+        #expect(tomorrow.reminderText.hasSuffix(tomorrow.timeText))
+    }
+
     // MARK: Outils
 
     private func makeItem() async throws -> ReminderTarget {

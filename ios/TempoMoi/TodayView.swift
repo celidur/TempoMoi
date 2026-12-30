@@ -30,7 +30,7 @@ struct TodayView: View {
                 } description: {
                     Text("Vos rappels et vos routines du jour s’afficheront ici.")
                 } actions: {
-                    Button("Voir mes listes") { model.tab = .lists }.buttonStyle(.borderedProminent)
+                    ProminentButton(title: "Voir mes listes") { model.tab = .lists }
                 }
             } else {
                 sections(today)
@@ -68,7 +68,7 @@ struct TodayView: View {
                             model.open(alert.listId)
                         } content: {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(alert.date.formatted(date: .omitted, time: .shortened))
+                                Text(alert.date.timeText)
                                     .fontWeight(.medium)
                                     .monospacedDigit()
                                 AlertTitle(alert: alert)
@@ -156,6 +156,19 @@ private struct OpenRow<Content: View>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Bouton plein. En sombre, la couleur d'accent est claire : le texte y devient noir.
+struct ProminentButton: View {
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).foregroundStyle(Color(.systemBackground))
+        }
+        .buttonStyle(.borderedProminent)
     }
 }
 

@@ -86,9 +86,14 @@ extension Date {
     }
 
     /// Par exemple « demain à 07:00 ».
-    var reminderText: String {
+    var reminderText: String { text(dateStyle: .medium) }
+
+    /// L'heure seule, écrite comme dans `reminderText`.
+    var timeText: String { text(dateStyle: .none) }
+
+    private func text(dateStyle: DateFormatter.Style) -> String {
         let formatter = DateFormatter()
-        formatter.dateStyle = .medium
+        formatter.dateStyle = dateStyle
         formatter.timeStyle = .short
         formatter.doesRelativeDateFormatting = true
         return formatter.string(from: self)

@@ -33,8 +33,7 @@ struct ListsView: View {
                 } description: {
                     Text("Courses, valise, routine du matin : commencez par une première liste.")
                 } actions: {
-                    Button("Créer une liste") { model.sheet = .newList }
-                        .buttonStyle(.borderedProminent)
+                    ProminentButton(title: "Créer une liste") { model.sheet = .newList }
                 }
             } else {
                 List(selection: $model.selection) {
