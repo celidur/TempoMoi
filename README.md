@@ -9,6 +9,7 @@ App de listes, routines et rappels pour iOS et Android. La logique est en Rust, 
 | `ios/` | App SwiftUI |
 | `android/` | App Jetpack Compose |
 | `docs/INTERFACE.md` | Ce que les deux apps partagent |
+| `docs/publication/` | Fiches des boutiques et règles de confidentialité |
 
 ## Compiler
 

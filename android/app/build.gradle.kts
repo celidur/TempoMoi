@@ -14,13 +14,27 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         // JNA fournit plus d'architectures que le cœur Rust.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
+    // Clé d'envoi Google Play, hors du dépôt. Sans elle, la version release se construit sans signature.
+    val uploadKey = providers.environmentVariable("TEMPOMOI_KEYSTORE").orNull
+    signingConfigs {
+        if (uploadKey != null) {
+            create("upload") {
+                storeFile = file(uploadKey)
+                storePassword = System.getenv("TEMPOMOI_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TEMPOMOI_KEY_ALIAS")
+                keyPassword = System.getenv("TEMPOMOI_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
+# Sans les verrous pour disques réseau, SQLite n'appelle plus statfs, qu'Apple demande de justifier.
+export LIBSQLITE3_FLAGS="-DSQLITE_ENABLE_LOCKING_STYLE=0"
 scripts/bindings.sh swift ios/Generated
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 cargo build --release -p tempomoi-ffi --target aarch64-apple-ios
