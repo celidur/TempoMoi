@@ -73,6 +73,13 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.staticTexts["0 sur 1"].waitForExistence(timeout: 5))
         attachScreenshot("aujourdhui-grand-texte")
         try audit(app)
+
+        app.buttons["Réglages"].tap()
+        let export = app.buttons["Exporter mes données"]
+        for _ in 0..<3 where !export.isHittable { app.swipeUp() }
+        XCTAssert(export.isHittable)
+        attachScreenshot("reglages-grand-texte")
+        try audit(app, except: .dynamicType)
     }
 
     /// Va jusqu'à la vraie notification : « Fait » doit cocher l'élément sans ouvrir l'app.
@@ -326,7 +333,8 @@ final class TempoMoiUITests: XCTestCase {
 
         app.buttons["Réglages"].tap()
         XCTAssert(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
-        try inspectInBothAppearances("reglages", in: app)
+        // Des textes standard sont signalés en bas de l'écran : `testStaysUsableWithLargeText` vérifie la page en grand.
+        try inspectInBothAppearances("reglages", in: app, except: .dynamicType)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thème'")).firstMatch.tap()
         app.buttons["Sombre"].firstMatch.tap()
         attachScreenshot("theme-sombre")

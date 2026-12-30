@@ -163,11 +163,14 @@ struct ListDetailView: View {
                 .padding(.vertical, 11)
                 .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
                 .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color(.systemGray2)) }
-            Button("Ajouter", systemImage: "plus.circle.fill") { add(then: scrollTo) }
-                .labelStyle(.iconOnly)
-                .font(.title)
-                .frame(minWidth: 44, minHeight: 44)
-                .disabled(newText.isBlank)
+            Button { add(then: scrollTo) } label: {
+                Label("Ajouter", systemImage: "plus.circle.fill")
+                    .labelStyle(.iconOnly)
+                    .font(.title)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .disabled(newText.isBlank)
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
