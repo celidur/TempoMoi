@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -88,6 +89,7 @@ data class ReminderForm(
     val mode: RepeatMode = RepeatMode.NEVER,
     val every: String = "2",
     val weekdays: Set<Int> = setOf(start.dayOfWeek.value),
+    val alarm: Boolean = false,
 ) : Serializable {
     /** `null` tant que la répétition est incomplète. */
     val repeat: Repeat?
@@ -107,7 +109,7 @@ data class ReminderForm(
         fun new() = ReminderForm(null, LocalDateTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(2))
 
         fun of(reminder: Reminder): ReminderForm {
-            val form = ReminderForm(reminder.id, LocalDateTime.parse(reminder.startsAt))
+            val form = ReminderForm(reminder.id, LocalDateTime.parse(reminder.startsAt), alarm = reminder.alarm)
             return when (val repeat = reminder.repeat) {
                 is Repeat.Never -> form
                 is Repeat.Days ->
@@ -155,14 +157,15 @@ fun ReminderSheet(target: ReminderTarget, access: AlertAccess, model: AppViewMod
             singleLine = true,
         )
         if (form.mode == RepeatMode.WEEKDAYS) Weekdays(form.weekdays) { edit(form.copy(weekdays = it)) }
-        AccessNotice(access)
+        AlarmSwitch(form.alarm) { edit(form.copy(alarm = it)) }
+        AccessNotice(access, form.alarm)
 
         SaveButton(form.repeat != null) {
             val repeat = form.repeat
             if (form.neverRings) {
                 tooLate = true
             } else if (repeat != null) {
-                model.setReminder(target, form.start, repeat)
+                model.setReminder(target, form.start, repeat, form.alarm)
                 close()
             }
         }
@@ -260,12 +263,32 @@ private fun Weekdays(selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
     }
 }
 
+@Composable
+private fun AlarmSwitch(on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(stringResource(R.string.alarm))
+        Text(
+            stringResource(R.string.alarm_text),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    Switch(on, onCheckedChange = null)
+}
+
 /** Dit ce qui empêchera l'alerte de sonner, ou de sonner à l'heure, et mène au bon réglage. */
 @Composable
-private fun AccessNotice(access: AlertAccess) {
-    val (text, action) = when {
-        !access.notifications -> R.string.notifications_off to R.string.open_settings
-        !access.exact -> R.string.exact_off to R.string.allow
+private fun AccessNotice(access: AlertAccess, alarm: Boolean) {
+    val (text, page) = when {
+        alarm && !access.exact -> R.string.alarm_off to SettingsPage.EXACT_ALARMS
+        alarm && access.alarms -> return
+        !access.notifications -> R.string.notifications_off to SettingsPage.NOTIFICATIONS
+        alarm -> R.string.alarm_off to SettingsPage.NOTIFICATIONS
+        !access.exact -> R.string.exact_off to SettingsPage.EXACT_ALARMS
         else -> return
     }
     val openSettings = rememberSettingsLauncher()
@@ -276,8 +299,8 @@ private fun AccessNotice(access: AlertAccess) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
         )
-        TextButton({ openSettings(if (access.notifications) SettingsPage.EXACT_ALARMS else SettingsPage.NOTIFICATIONS) }) {
-            Text(stringResource(action))
+        TextButton({ openSettings(page) }) {
+            Text(stringResource(if (page == SettingsPage.EXACT_ALARMS) R.string.allow else R.string.open_settings))
         }
     }
 }
@@ -300,12 +323,15 @@ fun rememberSettingsLauncher(): (SettingsPage) -> Unit {
     }
 }
 
-/** Cloche et prochaine échéance, sous le nom de ce que vise le rappel. */
+val Due.icon get() = if (alarm) R.drawable.ic_alarm else R.drawable.ic_bell
+
+/** Cloche ou réveil, et prochaine échéance, sous le nom de ce que vise le rappel. */
 @Composable
 fun DueLabel(due: Due, style: TextStyle = MaterialTheme.typography.bodySmall) =
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         val color = MaterialTheme.colorScheme.primary
-        Icon(painterResource(R.drawable.ic_bell), stringResource(R.string.reminder), Modifier.size(14.dp), color)
+        val label = stringResource(if (due.alarm) R.string.alarm else R.string.reminder)
+        Icon(painterResource(due.icon), label, Modifier.size(14.dp), color)
         Text(dueText(due), color = color, style = style)
     }
 
@@ -329,12 +355,13 @@ fun dueText(due: Due): String {
 fun timeText(at: Instant): String = DateFormat.getTimeFormat(LocalContext.current).format(Date.from(at))
 
 /** `daysAway` est calculé à la lecture : l'affichage suit donc le changement de jour. */
-data class Due(val atMillis: Long, val daysAway: Long) {
-    constructor(atMillis: Long) : this(
+data class Due(val atMillis: Long, val daysAway: Long, val alarm: Boolean) {
+    constructor(atMillis: Long, alarm: Boolean) : this(
         atMillis,
         ChronoUnit.DAYS.between(
             LocalDate.now(),
             Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault()).toLocalDate(),
         ),
+        alarm,
     )
 }

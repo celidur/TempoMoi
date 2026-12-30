@@ -156,7 +156,7 @@ private fun LateRow(alert: Alert, model: AppViewModel, modifier: Modifier) =
         Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp)) {
             AlertTitle(alert)
             Text(
-                dueText(Due(alert.atMillis)),
+                dueText(Due(alert.atMillis, alert.alarm)),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )

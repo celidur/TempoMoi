@@ -83,6 +83,13 @@
     <string name="tomorrow">Demain</string>
     <string name="alert_text">C’est l’heure</string>
     <string name="alert_done">Fait</string>
+    <string name="alert_stop">Arrêter</string>
+    <string name="alarm">Alarme</string>
+    <string name="alarms">Alarmes</string>
+    <string name="alarm_text">Sonne même en silencieux.</string>
+    <string name="alarm_off">Sans autorisation, cette alarme sera une simple notification.</string>
+    <string name="alarm_title">Autoriser les alarmes ?</string>
+    <string name="alarm_permission_text">Autorisez « Alarmes et rappels » dans les réglages. Sinon, vos alarmes seront de simples notifications.</string>
     <string name="alert_later">Plus tard</string>
     <string name="notifications_off">Les notifications sont bloquées : ce rappel ne s’affichera pas.</string>
     <string name="reminder_saved_silent">Rappel enregistré, mais les notifications sont bloquées.</string>

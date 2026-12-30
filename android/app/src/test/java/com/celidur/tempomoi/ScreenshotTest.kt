@@ -60,7 +60,7 @@ class ScreenshotTest {
                 val bread = addItem(shopping.id, "Pain", null)
                 updateItem(bread.id, "Pain", null, "Complet, tranché si possible")
                 val tomorrow = LocalDate.now().plusDays(1)
-                setReminder(shopping.id, null, tomorrow.atTime(18, 0).toString(), Repeat.Never)
+                setReminder(shopping.id, null, tomorrow.atTime(18, 0).toString(), Repeat.Never, alarm = true)
                 setReminder(shopping.id, bread.id, tomorrow.atTime(7, 30).toString(), Repeat.Weekdays(byteArrayOf(1, 3, 5)))
                 addItem(shopping.id, "Yaourts nature", "8")
                 addItem(shopping.id, "Liquide vaisselle", null)

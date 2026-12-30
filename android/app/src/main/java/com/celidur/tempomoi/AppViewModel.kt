@@ -40,7 +40,7 @@ data class UiState(
     val loadFailed: Boolean = false,
     /** Prochaine échéance des rappels, par identifiant de liste ou d'élément. */
     val due: Map<String, Due> = emptyMap(),
-    val access: AlertAccess = AlertAccess(notifications = true, exact = true),
+    val access: AlertAccess = AlertAccess(notifications = true, exact = true, alarms = true),
     val permissionStep: PermissionStep? = null,
     val tab: Tab = Tab.TODAY,
     val today: Today? = null,
@@ -79,6 +79,9 @@ class AppViewModel(
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var pendingWrites = 0
+
+    /** Le dernier rappel enregistré est une alarme : la demande d'autorisation le dit. */
+    private var savedAlarm = false
 
     init {
         viewModelScope.launch { reminders.changes.collect { read() } }
@@ -186,10 +189,15 @@ class AppViewModel(
             .onFailure { show(Message(it.messageId())) }
             .getOrNull()?.let(ReminderForm::of) ?: ReminderForm.new()
 
-    fun setReminder(target: ReminderTarget, start: LocalDateTime, repeat: Repeat) =
-        write(onDone = { _state.update { it.copy(permissionStep = PermissionStep.NOTIFICATIONS) } }) {
+    fun setReminder(target: ReminderTarget, start: LocalDateTime, repeat: Repeat, alarm: Boolean = false) =
+        write(
+            onDone = {
+                savedAlarm = alarm
+                _state.update { it.copy(permissionStep = PermissionStep.NOTIFICATIONS) }
+            },
+        ) {
             val replaced = reminder(target.listId, target.itemId)
-            setReminder(target.listId, target.itemId, start.toString(), repeat)
+            setReminder(target.listId, target.itemId, start.toString(), repeat, alarm)
             replaced?.let { reminders.dismiss(it.id) }
         }
 
@@ -241,7 +249,10 @@ class AppViewModel(
         reload()
         if (!reminders.notificationsAllowed) {
             show(Message(R.string.reminder_saved_silent, settings = SettingsPage.NOTIFICATIONS))
-        } else if (!reminders.exactAllowed && !reminders.exactAsked) {
+        } else if (savedAlarm && !reminders.exactAllowed && !reminders.alarmAsked) {
+            reminders.alarmAsked = true
+            _state.update { it.copy(permissionStep = PermissionStep.ALARMS) }
+        } else if (!savedAlarm && !reminders.exactAllowed && !reminders.exactAsked) {
             reminders.exactAsked = true
             _state.update { it.copy(permissionStep = PermissionStep.EXACT_ALARMS) }
         }
@@ -323,7 +334,7 @@ class AppViewModel(
                     rewards = rewards,
                     inGame = inGame,
                     nextDay = nextDay(reminders.clock(), dayStart),
-                    access = AlertAccess(reminders.notificationsAllowed, reminders.exactAllowed),
+                    access = AlertAccess(reminders.notificationsAllowed, reminders.exactAllowed, reminders.alarmsAllowed),
                 )
             }
         }.onFailure {

@@ -6,12 +6,17 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioAttributes
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -30,6 +35,7 @@ import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -98,11 +104,11 @@ class RemindersTest {
     private fun millis(at: LocalDateTime) = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     /** Une liste « Courses » avec « Lait », et son rappel. */
-    private fun milk(at: LocalDateTime, repeat: Repeat = Repeat.Never): Pair<String, String> {
+    private fun milk(at: LocalDateTime, repeat: Repeat = Repeat.Never, alarm: Boolean = false): Pair<String, String> {
         val ids = core {
             val list = createList("Courses", ListKind.SIMPLE, "green", "cart")
             val item = addItem(list.id, "Lait", null)
-            setReminder(list.id, item.id, at.toString(), repeat)
+            setReminder(list.id, item.id, at.toString(), repeat, alarm)
             list.id to item.id
         }
         refresh()
@@ -174,6 +180,150 @@ class RemindersTest {
         app.getSystemService<NotificationManager>()!!.cancelAll()
         refresh()
         assertEquals(0, shown.size)
+    }
+
+    private val Notification.insistent get() = flags and Notification.FLAG_INSISTENT != 0
+
+    /** Fait sonner l'alarme de « Lait », et renvoie sa liste et son élément. */
+    private fun ring(repeat: Repeat = Repeat.Never): Pair<String, String> {
+        allowNotifications()
+        val ids = milk(inMinutes(10), repeat, alarm = true)
+        advance(11)
+        await("alarme") { shown.size == 1 }
+        return ids
+    }
+
+    @Test
+    fun anAlarmRingsUntilStoppedWithoutCheckingAnything() {
+        val (listId, _) = ring()
+        val alarm = shown.single()
+        assertTrue(alarm.insistent)
+        assertEquals(Reminders.ALARM_CHANNEL, alarm.channelId)
+        assertEquals(Notification.CATEGORY_ALARM, alarm.category)
+        assertEquals(listOf("Fait", "Plus tard", "Arrêter"), alarm.actions.map { it.title })
+        assertTrue(alarm.timeoutAfter in 480_000L..600_000L)
+        val channel = app.getSystemService<NotificationManager>()!!.getNotificationChannel(Reminders.ALARM_CHANNEL)
+        assertEquals(AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
+        assertEquals(Settings.System.DEFAULT_ALARM_ALERT_URI, channel.sound)
+        assertTrue(channel.shouldVibrate())
+
+        alarm.press("Arrêter")
+        await("arrêt") { shown.isEmpty() }
+        assertFalse(core { list(listId) }.items.single().checked)
+        assertEquals(1, core { app.reminders.today(this) }.late.size)
+        refresh()
+        assertEquals(0, shown.size)
+    }
+
+    @Test
+    fun aSnoozedAlarmRingsAgain() {
+        ring()
+        shown.single().press("Plus tard")
+        await("report") { shown.isEmpty() && alarms.size == 1 }
+        assertNotNull(alarms.single().alarmClockInfo)
+        advance(31)
+        await("seconde alarme") { shown.size == 1 }
+        assertTrue(shown.single().insistent)
+    }
+
+    @Test
+    fun checkingRemovingOrChangingTheReminderSilencesTheAlarm() {
+        val (listId, itemId) = ring()
+        val target = ReminderTarget(listId, itemId, "Lait")
+        val model = ViewModelProvider(ui.activity)[AppViewModel::class.java]
+        ui.runOnUiThread { model.setChecked(itemId, true) }
+        await("silence après avoir coché") { shown.isEmpty() }
+
+        fun again() {
+            core {
+                setChecked(itemId, false)
+                setReminder(listId, itemId, inAppMinutes(5).toString(), Repeat.Never, true)
+            }
+            refresh()
+            advance(6)
+            await("nouvelle alarme") { shown.size == 1 }
+        }
+        again()
+        ui.runOnUiThread { model.setReminder(target, inAppMinutes(90), Repeat.Never, alarm = true) }
+        await("silence après un changement") { shown.isEmpty() }
+
+        again()
+        ui.runOnUiThread { model.removeReminder(core { reminder(listId, itemId) }!!.id) }
+        await("silence après une suppression") { shown.isEmpty() }
+
+        again()
+        ui.runOnUiThread { model.deleteList(listId) }
+        await("silence après la suppression de la liste") { shown.isEmpty() }
+    }
+
+    private fun inAppMinutes(minutes: Long): LocalDateTime =
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(app.reminders.clock()), ZoneId.systemDefault())
+            .truncatedTo(ChronoUnit.MINUTES).plusMinutes(minutes)
+
+    @Test
+    fun anotherChangeDoesNotSilenceTheAlarm() {
+        val (listId, _) = ring()
+        core { addItem(listId, "Pain", null) }
+        refresh()
+        assertTrue(shown.single().insistent)
+    }
+
+    @Test
+    fun anAlarmMissedForMoreThanTenMinutesIsANotification() {
+        allowNotifications()
+        milk(inMinutes(10), alarm = true)
+        shutDown()
+        advance(25)
+        app.sendBroadcast(Intent(Intent.ACTION_BOOT_COMPLETED))
+        await("rattrapage") { shown.size == 1 }
+        assertFalse(shown.single().insistent)
+        assertEquals(Reminders.CHANNEL, shown.single().channelId)
+        assertEquals(0L, shown.single().timeoutAfter)
+    }
+
+    @Test
+    fun switchingToAnAlarmAtTheSameHourReschedules() {
+        val at = inMinutes(10)
+        val (listId, itemId) = milk(at)
+        assertNull(alarms.single().alarmClockInfo)
+        core { setReminder(listId, itemId, at.toString(), Repeat.Never, true) }
+        refresh()
+        assertEquals(millis(at), alarms.single().alarmClockInfo!!.triggerTime)
+        core { setReminder(listId, itemId, at.toString(), Repeat.Never, false) }
+        refresh()
+        assertNull(alarms.single().alarmClockInfo)
+    }
+
+    @Test
+    fun withoutPermissionAnAlarmIsANotification() {
+        allowNotifications()
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        milk(inMinutes(10), alarm = true)
+        assertNull(alarms.single().alarmClockInfo)
+        advance(11)
+        // Une alarme approximative peut attendre : l'ouverture de l'app la rattrape.
+        refresh()
+        assertFalse(shown.single().insistent)
+        assertEquals(Reminders.CHANNEL, shown.single().channelId)
+    }
+
+    @Test
+    fun turnsOnTheAlarmFromTheSheet() {
+        allowNotifications()
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        app.reminders.exactAsked = true
+        core { createList("Courses", ListKind.SIMPLE, "green", "cart") }
+        openCourses()
+        ui.onNodeWithContentDescription("Options").performClick()
+        ui.onNodeWithText("Rappel").performClick()
+        see("Sonne même en silencieux.")
+        ui.onNode(isToggleable() and hasText("Alarme")).performScrollTo().assertIsOff().performClick().assertIsOn()
+        see("Sans autorisation, cette alarme sera une simple notification.")
+        ui.onNodeWithText("Enregistrer").performScrollTo().performClick()
+        see("Autoriser les alarmes ?")
+        ui.onNodeWithText("Non merci").performClick()
+        ui.waitUntilAtLeastOneExists(hasContentDescription("Alarme"), 5_000)
+        assertTrue(core { reminder(lists().single().id, null) }!!.alarm)
     }
 
     @Test
