@@ -595,7 +595,7 @@ final class TempoMoiUITests: XCTestCase {
     /// Attend que l'écran ait vraiment changé : sinon, l'audit sombre jugerait encore l'écran clair.
     private func setAppearance(_ appearance: XCUIDevice.Appearance) {
         requestAppearance(appearance)
-        let limit = Date.now.addingTimeInterval(15)
+        let limit = Date.now.addingTimeInterval(60)
         while isScreenDark() != (appearance == .dark), Date.now < limit { Thread.sleep(forTimeInterval: 0.5) }
         XCTAssertEqual(isScreenDark(), appearance == .dark)
         // Laisse finir le fondu entre les deux.

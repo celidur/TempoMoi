@@ -58,6 +58,8 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
+          # Un simulateur encore en démarrage perd les premiers appuis et tarde à changer d'apparence.
+          xcrun simctl bootstatus "$SIMULATOR"
           # Les tests y écrivent « dark » ou « light » : iOS 26 ignore leur propre demande sous `xcodebuild`.
           export TEST_RUNNER_APPARENCE=/tmp/tempomoi-apparence
           while sleep 0.5; do
