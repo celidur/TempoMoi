@@ -75,6 +75,22 @@ Accessible depuis l'édition d'un élément et le menu d'une liste : date, heure
 
 L'app demande l'autorisation d'envoyer des notifications au premier rappel enregistré, jamais au lancement. En cas de refus, le rappel est gardé et un message mène aux réglages. Sur Android, l'heure exacte (`SCHEDULE_EXACT_ALARM`) se demande au même moment ; sans elle, l'alerte est programmée de façon approximative et l'écran le dit.
 
+### Alarmes
+
+Chaque rappel est une notification ou une alarme (`alarm`, faux par défaut). L'écran de rappel propose un interrupteur « Alarme », avec la phrase « Sonne même en silencieux. » Une ligne avec une alarme montre un réveil au lieu d'une cloche.
+
+- Une alarme sonne en continu jusqu'à une réponse, pendant 10 minutes au plus.
+- **Arrêter** coupe le son sans rien cocher : le rappel reste « En retard » dans « Aujourd'hui ». Un geste fait à moitié endormi ne doit pas valider une tâche.
+- **Plus tard** reporte de 30 minutes, et sonne de nouveau comme une alarme. **Fait** est proposé là où le système laisse la place à un troisième bouton.
+- Une alerte n'est jamais montrée deux fois, en alarme et en notification.
+- Cocher l'élément, supprimer ou changer le rappel, ou répondre dans l'app coupe l'alarme en cours.
+- L'autorisation se demande au premier rappel enregistré avec « Alarme ». Refusée, le rappel reste et devient une notification, et l'écran le dit.
+- Une alarme échue depuis plus de 10 minutes (téléphone éteint) devient une notification ordinaire.
+
+**iOS** : AlarmKit à partir d'iOS 26, avec `NSAlarmKitUsageDescription`. Avant iOS 26, l'interrupteur est masqué et une alarme reçue d'ailleurs est une notification. Si le système refuse une alarme de plus (`maximumLimitReached`), les plus lointaines attendent la prochaine reprogrammation, sous forme de notification.
+
+**Android** : un canal séparé, avec la sonnerie d'alarme du téléphone, `USAGE_ALARM` et une vibration, et une notification insistante. L'heure est posée avec `setAlarmClock`. Pas de `USE_FULL_SCREEN_INTENT` : Google Play ne l'accorde d'office qu'aux réveils et aux apps d'appel, et la notification insistante suffit.
+
 ## Modèles, routines et Aujourd'hui
 
 ### Remise à zéro

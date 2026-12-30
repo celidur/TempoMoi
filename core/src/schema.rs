@@ -77,6 +77,9 @@ CREATE TABLE rewards (
 
 ALTER TABLE lists ADD COLUMN in_game INTEGER;
 ",
+    "
+ALTER TABLE reminders ADD COLUMN alarm INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 pub(crate) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {

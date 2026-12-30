@@ -185,7 +185,7 @@ fn a_simple_list_counts_only_items_with_a_reminder_unless_chosen() {
     let list = store.create_list("Courses", ListKind::Simple, "green", "cart").unwrap().id;
     let milk = store.add_item(&list, "Lait", None).unwrap().id;
     let bill = store.add_item(&list, "Facture", None).unwrap().id;
-    store.set_reminder(&list, Some(&bill), "2020-01-01T08:00", Repeat::Never).unwrap();
+    store.set_reminder(&list, Some(&bill), "2020-01-01T08:00", Repeat::Never, false).unwrap();
     assert!(!store.list_in_game(&list).unwrap() && store.list_in_game(&routine).unwrap());
     check(&mut store, &[milk.clone(), bill]);
     assert_eq!(points(&mut store, 0), 10);
@@ -205,17 +205,17 @@ fn done_counts_once_from_a_notification() {
     let (mut store, routine, items) = playing(0);
     let list = store.create_list("Maison", ListKind::Simple, "blue", "home").unwrap().id;
     let plants = store.add_item(&list, "Plantes", None).unwrap().id;
-    let daily = store.set_reminder(&list, Some(&plants), "2020-01-01T08:00", Repeat::Days(1)).unwrap().id;
+    let daily = store.set_reminder(&list, Some(&plants), "2020-01-01T08:00", Repeat::Days(1), false).unwrap().id;
     for occurrence in ["2020-01-01T08:00", "2020-01-01T08:00", "2020-01-02T08:00"] {
         store.complete_occurrence(&daily, occurrence).unwrap();
     }
     assert_eq!(points(&mut store, 0), 20);
 
     // Dans une routine, la case cochée compte, pas le rappel de la routine.
-    let item = store.set_reminder(&routine, Some(&items[0]), "2020-01-01T08:00", Repeat::Days(1)).unwrap().id;
+    let item = store.set_reminder(&routine, Some(&items[0]), "2020-01-01T08:00", Repeat::Days(1), false).unwrap().id;
     store.complete_occurrence(&item, "2020-01-01T08:00").unwrap();
     store.complete_occurrence(&item, "2020-01-01T08:00").unwrap();
-    let whole = store.set_reminder(&routine, None, "2020-01-01T08:00", Repeat::Days(1)).unwrap().id;
+    let whole = store.set_reminder(&routine, None, "2020-01-01T08:00", Repeat::Days(1), false).unwrap().id;
     store.complete_occurrence(&whole, "2020-01-01T08:00").unwrap();
     assert_eq!(points(&mut store, 0), 70);
     store.set_checked(&items[0], false).unwrap();

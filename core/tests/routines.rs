@@ -79,7 +79,7 @@ fn a_routine_without_reminder_resets_each_day_at_the_chosen_hour() {
 fn a_routine_follows_the_days_of_its_reminder() {
     let (mut store, list, item) = routine();
     let clock = Clock::new();
-    store.set_reminder(&list, None, &clock.text(0, 20), Repeat::Days(3)).unwrap();
+    store.set_reminder(&list, None, &clock.text(0, 20), Repeat::Days(3), false).unwrap();
     store.set_checked(&item, true).unwrap();
     assert!(!store.reset_routines(PARIS, clock.at(2, 12)).unwrap());
     assert!(store.today(PARIS, clock.at(2, 12)).unwrap().routines.is_empty());
@@ -103,8 +103,8 @@ fn simple_lists_and_templates_are_never_reset() {
 fn finishing_early_skips_today_but_not_tomorrow() {
     let (mut store, list, item) = routine();
     let clock = Clock::new();
-    store.set_reminder(&list, None, &clock.text(0, 20), Repeat::Days(1)).unwrap();
-    store.set_reminder(&list, Some(&item), &clock.text(0, 21), Repeat::Days(1)).unwrap();
+    store.set_reminder(&list, None, &clock.text(0, 20), Repeat::Days(1), false).unwrap();
+    store.set_reminder(&list, Some(&item), &clock.text(0, 21), Repeat::Days(1), false).unwrap();
     let next = |store: &Store| {
         let alerts = store.upcoming_alerts(PARIS, clock.at(0, 5), 2).unwrap();
         alerts.into_iter().map(|a| a.occurrence).collect::<Vec<_>>()
@@ -118,7 +118,7 @@ fn finishing_early_skips_today_but_not_tomorrow() {
 fn done_checks_a_routine_item() {
     let (mut store, list, item) = routine();
     let clock = Clock::new();
-    let id = store.set_reminder(&list, Some(&item), &clock.text(0, 8), Repeat::Days(1)).unwrap().id;
+    let id = store.set_reminder(&list, Some(&item), &clock.text(0, 8), Repeat::Days(1), false).unwrap().id;
     store.complete_occurrence(&id, &clock.text(0, 8)).unwrap();
     assert!(checked(&store, &list));
 }
@@ -130,7 +130,7 @@ fn today_shows_late_and_upcoming_reminders() {
     let list = store.create_list("Maison", ListKind::Simple, "blue", "home").unwrap().id;
     let mut remind = |text: &str, days, hour, repeat| {
         let item = store.add_item(&list, text, None).unwrap().id;
-        store.set_reminder(&list, Some(&item), &clock.text(days, hour), repeat).unwrap().id
+        store.set_reminder(&list, Some(&item), &clock.text(days, hour), repeat, false).unwrap().id
     };
     let late = remind("Plantes", 2, 9, Repeat::Never);
     remind("Poubelles", 2, 8, Repeat::Days(1));
@@ -155,7 +155,7 @@ fn today_shows_late_and_upcoming_reminders() {
 fn a_new_repeating_reminder_is_not_late_from_the_start() {
     let (mut store, list, _) = routine();
     let clock = Clock::new();
-    store.set_reminder(&list, None, &clock.text(-10, 0), Repeat::Days(30)).unwrap();
+    store.set_reminder(&list, None, &clock.text(-10, 0), Repeat::Days(30), false).unwrap();
     let now = Timestamp::now().as_millisecond();
     assert!(store.today(PARIS, now).unwrap().late.is_empty());
 }
@@ -167,7 +167,7 @@ fn what_was_done_early_is_not_late_after_the_reset() {
     for on_item in [true, false] {
         let (mut store, list, item) = routine();
         let target = on_item.then_some(item.as_str());
-        store.set_reminder(&list, target, &clock.text(1, 3), Repeat::Days(1)).unwrap();
+        store.set_reminder(&list, target, &clock.text(1, 3), Repeat::Days(1), false).unwrap();
         store.set_checked(&item, true).unwrap();
         assert!(store.reset_routines(PARIS, clock.at(1, 5)).unwrap());
         assert!(store.today(PARIS, clock.at(1, 5)).unwrap().late.is_empty());
@@ -180,7 +180,7 @@ fn what_was_done_early_is_not_late_after_the_reset() {
 fn days_missed_after_a_finished_one_are_still_late() {
     let (mut store, list, item) = routine();
     let clock = Clock::new();
-    store.set_reminder(&list, Some(&item), &clock.text(1, 3), Repeat::Days(1)).unwrap();
+    store.set_reminder(&list, Some(&item), &clock.text(1, 3), Repeat::Days(1), false).unwrap();
     store.set_checked(&item, true).unwrap();
     assert!(store.reset_routines(PARIS, clock.at(3, 5)).unwrap());
     assert_eq!(occurrences(&store.today(PARIS, clock.at(3, 5)).unwrap().late), [clock.text(3, 3)]);
@@ -191,7 +191,7 @@ fn a_partly_finished_routine_is_still_late() {
     let (mut store, list, item) = routine();
     let clock = Clock::new();
     store.add_item(&list, "Étirements", None).unwrap();
-    store.set_reminder(&list, None, &clock.text(1, 3), Repeat::Days(1)).unwrap();
+    store.set_reminder(&list, None, &clock.text(1, 3), Repeat::Days(1), false).unwrap();
     store.set_checked(&item, true).unwrap();
     assert!(store.reset_routines(PARIS, clock.at(1, 5)).unwrap());
     assert_eq!(occurrences(&store.today(PARIS, clock.at(1, 5)).unwrap().late), [clock.text(1, 3)]);
