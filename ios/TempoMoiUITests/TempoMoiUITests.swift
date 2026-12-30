@@ -265,6 +265,11 @@ final class TempoMoiUITests: XCTestCase {
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         allowIfAsked(springboard)
+        // Certains simulateurs refusent les alarmes sans rien demander, et l'app passe alors aux notifications.
+        try XCTSkipIf(
+            app.alerts["Alarmes désactivées"].waitForExistence(timeout: 3),
+            "Alarmes refusées : à activer dans Réglages > TempoMoi, puis à relancer."
+        )
         XCTAssert(page.waitForNonExistence(timeout: 5))
         app.buttons["Enregistrer"].tap()
         let row = app.descendants(matching: .any)
