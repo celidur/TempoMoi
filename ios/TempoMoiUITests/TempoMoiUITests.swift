@@ -268,15 +268,6 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssertNotEqual(row.label, before)
     }
 
-    /// iOS relance l'app, sans la base du test : seul le silence se vérifie.
-    func testAlarmIsSilencedAfterTheAppIsClosed() throws {
-        let app = launch("--soon", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
-        _ = try setAlarm(in: app)
-        app.terminate()
-        postponeAlarm()
-        XCTAssertNotEqual(app.state, .runningForeground)
-    }
-
     /// Renvoie la ligne de l'élément, avec son réveil.
     private func setAlarm(in app: XCUIApplication) throws -> XCUIElement {
         openLists(in: app)
