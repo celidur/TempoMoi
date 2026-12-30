@@ -290,10 +290,12 @@ final class TempoMoiUITests: XCTestCase {
             func measure(_ name: String, _ element: XCUIElement) {
                 scroll(to: element, in: app)
                 let frame = element.frame
+                // Un bouton garde sa hauteur minimale et s'élargit, un champ garde sa largeur.
+                let area = frame.width * frame.height
                 print("** Hauteur en \(size) : \(name), \(frame)")
                 XCTAssert(app.frame.insetBy(dx: -1, dy: 0).contains(frame), "\(name) dépasse de l’écran en \(size)")
-                if let before = normal[name] { XCTAssertGreaterThan(frame.height, before, "\(name) en \(size)") }
-                normal[name] = frame.height
+                if let before = normal[name] { XCTAssertGreaterThan(area, before, "\(name) en \(size)") }
+                normal[name] = area
             }
             let companion = app.buttons["Modifier : Compagnon"]
             XCTAssert(companion.waitForExistence(timeout: 5))
