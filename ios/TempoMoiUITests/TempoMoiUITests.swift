@@ -31,10 +31,10 @@ final class TempoMoiUITests: XCTestCase {
         XCTAssert(app.buttons["Supprimer"].firstMatch.waitForExistence(timeout: 5))
         attachScreenshot("glisser-supprimer")
         app.buttons["Supprimer"].firstMatch.tap()
+        // Le bandeau reste cinq secondes : pas de capture ici, elle prendrait trop de temps sur une machine chargée.
         XCTAssert(app.buttons["Annuler"].waitForExistence(timeout: 5))
         XCTAssertFalse(row("Lait", "À faire", in: app).exists)
         XCTAssertLessThanOrEqual(app.buttons["Annuler"].frame.maxY, app.textFields["Ajouter un élément"].frame.minY)
-        attachScreenshot("annuler")
         app.buttons["Annuler"].tap()
         XCTAssert(row("Lait", "À faire", in: app).waitForExistence(timeout: 5))
 
