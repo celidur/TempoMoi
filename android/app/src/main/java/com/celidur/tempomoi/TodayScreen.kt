@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,6 +77,10 @@ fun TodayScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState
     ) { padding ->
         val today = state.today ?: return@Scaffold
         val game = state.game?.takeIf { state.playing && (it.settings.boss || it.bite != null) }
+        val scroll = rememberLazyListState()
+        // Une carte ajoutée en haut resterait cachée au-dessus de l'écran.
+        val cards = listOf(game?.bite != null, game?.settings?.boss == true).count { it }
+        LaunchedEffect(cards) { if (scroll.firstVisibleItemIndex in 1..cards) scroll.scrollToItem(0) }
         if (game == null && today.late.isEmpty() && today.routines.isEmpty() && today.upcoming.isEmpty()) EmptyState(
             R.drawable.ic_today,
             stringResource(R.string.nothing_today_title),
@@ -84,6 +90,7 @@ fun TodayScreen(state: UiState, model: AppViewModel, snackbar: SnackbarHostState
             Button({ model.show(Tab.LISTS) }) { Text(stringResource(R.string.see_lists)) }
         } else LazyColumn(
             Modifier.fillMaxSize().padding(padding).readableWidth().padding(horizontal = 16.dp),
+            scroll,
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

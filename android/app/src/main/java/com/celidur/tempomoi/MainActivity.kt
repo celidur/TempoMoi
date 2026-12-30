@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -151,7 +153,14 @@ fun TabBar(selected: Tab, playing: Boolean, onSelect: (Tab) -> Unit) = Navigatio
             it == selected,
             { onSelect(it) },
             { Icon(painterResource(it.icon), null) },
-            label = { Text(stringResource(it.label)) },
+            label = {
+                // Trois onglets en très grand texte : le mot rétrécit au lieu d'être coupé.
+                Text(
+                    stringResource(it.label),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 12.sp),
+                    maxLines = 1,
+                )
+            },
         )
     }
 }
