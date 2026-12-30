@@ -38,7 +38,7 @@ struct ListsView: View {
             } else {
                 List(selection: $model.selection) {
                     ForEach(lists) { list in
-                        ListRow(list: list)
+                        ListRow(list: list, reminder: model.nextAlerts[ReminderTarget(listID: list.id)])
                             .rowActions(edit: { model.sheet = .list(list) }, delete: { model.deleteList(list) })
                     }
                     .onMove { model.moveList(from: $0, to: $1) }
@@ -60,6 +60,7 @@ struct ListsView: View {
 
 private struct ListRow: View {
     let list: ListSummary
+    let reminder: Date?
     @ScaledMetric private var iconSize = 36
 
     var body: some View {
@@ -82,6 +83,7 @@ private struct ListRow: View {
                     }
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    if let reminder { ReminderLabel(date: reminder) }
                 }
             }
             .padding(.vertical, 2)

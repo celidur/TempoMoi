@@ -131,6 +131,19 @@ struct ItemEditor: View {
             Section("Texte") { TextField("Texte", text: $text) }
             Section("Quantité") { TextField("Facultative", text: $quantity) }
             Section("Note") { TextField("Facultative", text: $note, axis: .vertical).lineLimit(3...8) }
+            // Le rappel d'un élément coché ne sonne pas.
+            if !item.checked {
+                let target = ReminderTarget(listID: item.listId, itemID: item.id)
+                Section {
+                    NavigationLink {
+                        ReminderEditor(model: model, target: target)
+                    } label: {
+                        LabeledContent("Rappel") {
+                            if let date = model.nextAlerts[target] { Text(date.reminderText) } else { Text("Aucun") }
+                        }
+                    }
+                }
+            }
         }
     }
 }

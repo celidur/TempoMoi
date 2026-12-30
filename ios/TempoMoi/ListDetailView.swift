@@ -27,6 +27,7 @@ struct ListDetailView: View {
                 } else {
                     Menu("Options", systemImage: "ellipsis.circle") {
                         Button("Modifier la liste", systemImage: "pencil") { model.sheet = .list(list) }
+                        Button("Rappel", systemImage: "bell") { model.sheet = .reminder(list) }
                         Button("Réordonner", systemImage: "arrow.up.arrow.down") {
                             withAnimation { editMode = .active }
                         }
@@ -78,10 +79,14 @@ struct ListDetailView: View {
 
     private func rows(_ items: [Item], color: Color) -> some DynamicViewContent {
         ForEach(items) { item in
-            ItemRow(item: item, color: color) { model.toggle(item) }
+            ItemRow(item: item, color: color, reminder: reminder(of: item)) { model.toggle(item) }
                 .rowActions(edit: { model.sheet = .item(item) }, delete: { model.deleteItem(item) })
         }
         .onDelete { $0.map { items[$0] }.forEach { model.deleteItem($0) } }
+    }
+
+    private func reminder(of item: Item) -> Date? {
+        model.nextAlerts[ReminderTarget(listID: item.listId, itemID: item.id)]
     }
 
     private func addBar(scrollTo: @escaping (String) -> Void) -> some View {
@@ -122,6 +127,7 @@ struct ListDetailView: View {
 private struct ItemRow: View {
     let item: Item
     let color: Color
+    let reminder: Date?
     let toggle: () -> Void
 
     var body: some View {
@@ -137,6 +143,7 @@ private struct ItemRow: View {
                     if let note = item.note {
                         Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
+                    if let reminder, !item.checked { ReminderLabel(date: reminder) }
                 }
                 Spacer(minLength: 0)
                 if let quantity = item.quantity {
@@ -146,8 +153,13 @@ private struct ItemRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel([item.text, item.quantity, item.note].compactMap(\.self).joined(separator: ", "))
+        .accessibilityLabel(label)
         .accessibilityValue(item.checked ? Text("Terminé") : Text("À faire"))
         .accessibilityAddTraits(.isToggle)
+    }
+
+    private var label: String {
+        [item.text, item.quantity, item.note, item.checked ? nil : reminder?.reminderLabel]
+            .compactMap(\.self).joined(separator: ", ")
     }
 }

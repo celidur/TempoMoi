@@ -58,6 +58,50 @@ final class TempoMoiUITests: XCTestCase {
         try audit(app)
     }
 
+    /// Va jusqu'à la vraie notification : « Fait » doit cocher l'élément sans ouvrir l'app.
+    func testReminderRingsAndDoneChecksTheItem() throws {
+        let app = launch("--soon", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR")
+        XCTAssert(app.buttons["Créer une liste"].waitForExistence(timeout: 15))
+        app.buttons["Créer une liste"].tap()
+        createList("Courses", in: app)
+        addItems(["Lait"], in: app)
+
+        row("Lait", "À faire", in: app).swipeLeft()
+        app.buttons["Modifier"].firstMatch.tap()
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rappel'")).firstMatch
+        XCTAssert(link.waitForExistence(timeout: 5))
+        link.tap()
+        let page = app.navigationBars["Rappel"]
+        XCTAssert(page.waitForExistence(timeout: 5))
+        try inspectInBothAppearances("rappel", in: app)
+        page.buttons["Enregistrer"].tap()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
+        XCTAssert(allow.waitForExistence(timeout: 10))
+        allow.tap()
+        XCTAssert(page.waitForNonExistence(timeout: 5))
+        app.buttons["Enregistrer"].tap()
+        let bell = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Lait, Rappel'"))
+        XCTAssert(bell.firstMatch.waitForExistence(timeout: 5))
+        attachScreenshot("cloche")
+
+        XCUIDevice.shared.press(.home)
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
+        XCTAssert(banner.waitForExistence(timeout: 150))
+        banner.press(forDuration: 1.5)
+        let done = springboard.buttons["Fait"].firstMatch
+        XCTAssert(done.waitForExistence(timeout: 10))
+        XCTAssert(springboard.buttons["Plus tard"].firstMatch.exists)
+        attachScreenshot("notification")
+        done.tap()
+        XCTAssertNotEqual(app.state, .runningForeground)
+
+        app.activate()
+        XCTAssert(row("Lait", "Terminé", in: app).waitForExistence(timeout: 10))
+    }
+
     private func launch(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
