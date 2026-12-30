@@ -298,7 +298,17 @@ final class TempoMoiUITests: XCTestCase {
         let gone = later.waitForNonExistence(timeout: 10)
         if !gone {
             attachScreenshot("alarme-restante")
-            print("** Alarme restante : \(springboard.debugDescription.prefix(6000))")
+            // Sur une seule ligne, car le journal de GitHub ne garde que celles qui commencent par « ** ».
+            let tree = springboard.debugDescription.split(separator: "\n").joined(separator: " | ")
+            print("** Alarme restante : \(tree.prefix(6000))")
+            let slow = later.waitForNonExistence(timeout: 20)
+            print("** Alarme partie toute seule après 30 s : \(slow)")
+            if !slow {
+                later.tap()
+                print("** Alarme partie au second appui : \(later.waitForNonExistence(timeout: 10))")
+            }
+            app.activate()
+            print("** Rappel : avant \(before), après \(row.waitForExistence(timeout: 10) ? row.label : "absent")")
         }
         XCTAssert(gone)
         XCTAssertNotEqual(app.state, .runningForeground)
