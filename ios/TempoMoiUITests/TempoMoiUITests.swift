@@ -293,7 +293,7 @@ final class TempoMoiUITests: XCTestCase {
         attachScreenshot("alarme")
         if !rang { print("** Alarme absente : \(springboard.debugDescription.prefix(3000))") }
         XCTAssert(rang)
-        print("** Alarme : \(later.debugDescription.prefix(1500))")
+        print("** Alarme : app \(app.state.rawValue), \(later.debugDescription.prefix(1500))")
         later.tap()
         let gone = later.waitForNonExistence(timeout: 10)
         if !gone {
@@ -307,6 +307,7 @@ final class TempoMoiUITests: XCTestCase {
                 later.tap()
                 print("** Alarme partie au second appui : \(later.waitForNonExistence(timeout: 10))")
             }
+            print("** App avant ouverture : \(app.state.rawValue)")
             app.activate()
             print("** Rappel : avant \(before), après \(row.waitForExistence(timeout: 10) ? row.label : "absent")")
         }
