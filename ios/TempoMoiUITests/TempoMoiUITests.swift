@@ -110,7 +110,7 @@ final class TempoMoiUITests: XCTestCase {
     }
 
     /// Mesure temporaire : quel geste rate, et la charge de la machine y est-elle pour quelque chose ?
-    func testDiagDrag() throws {
+    func testZDragTiming() throws {
         let app = launch()
         XCTAssert(app.buttons["Créer une liste"].waitForExistence(timeout: 15))
         app.buttons["Créer une liste"].tap()
@@ -120,13 +120,13 @@ final class TempoMoiUITests: XCTestCase {
         func order() -> [String] {
             ["A", "B", "C"].map { ($0, row($0, "À faire", in: app).frame.minY) }.sorted { $0.1 < $1.1 }.map(\.0)
         }
-        for (load, threads) in [("calme", 0), ("charge", ProcessInfo.processInfo.activeProcessorCount)] {
+        for (load, threads) in [("calme", 0)] {
             let stop = Flag()
             for _ in 0..<threads { Thread.detachNewThread { while !stop.isSet {} } }
             for (name, press, velocity, hold) in [
-                ("actuel", 1.0, XCUIGestureVelocity.slow, 0.5),
-                ("maintien", 1.0, XCUIGestureVelocity.slow, 2.0),
-                ("lent", 1.0, XCUIGestureVelocity(50), 2.0),
+                ("0,55 s puis rapide", 0.55, XCUIGestureVelocity.fast, 0.0),
+                ("0,55 s puis lent", 0.55, XCUIGestureVelocity.slow, 0.0),
+                ("1 s puis rapide", 1.0, XCUIGestureVelocity.fast, 0.0),
             ] {
                 var (moved, tries) = (0, 0)
                 let start = Date.now
@@ -146,7 +146,7 @@ final class TempoMoiUITests: XCTestCase {
     }
 
     private func launch(_ arguments: String...) -> XCUIApplication {
-        continueAfterFailure = true
+        continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
         let app = XCUIApplication()
         app.launchArguments = ["--temporary-database"] + arguments
@@ -187,7 +187,8 @@ final class TempoMoiUITests: XCTestCase {
     private func drag(_ text: String, above other: String, in app: XCUIApplication) {
         let target = row(other, "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         row(text, "À faire", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+            // Sur un simulateur chargé, le système met du temps à démarrer le glisser après avoir soulevé la ligne.
+            .press(forDuration: 2, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 1)
         Thread.sleep(forTimeInterval: 1)
     }
 
@@ -213,9 +214,8 @@ final class TempoMoiUITests: XCTestCase {
 
     private func audit(_ app: XCUIApplication) throws {
         try app.performAccessibilityAudit { issue in
-            print("** DIAG audit \(issue.compactDescription) : \(issue.element?.debugDescription.prefix(400).replacingOccurrences(of: "\n", with: " / ") ?? "?")")
             // Le gris secondaire du système est juste sous le seuil, et un champ d'une ligne défile.
-            return issue.compactDescription == "Contrast nearly passed"
+            issue.compactDescription == "Contrast nearly passed"
                 || issue.auditType == .textClipped && issue.element?.elementType == .textField
                 || issue.auditType == .sufficientElementDescription && self.isInSystemKeyboard(issue.element, of: app)
                 || issue.auditType == .dynamicType && self.isInNavigationBar(issue.element, of: app)
