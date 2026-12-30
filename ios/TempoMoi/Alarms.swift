@@ -63,7 +63,7 @@ enum Alarms {
             attributes: AlarmAttributes(
                 presentation: AlarmPresentation(alert: content), metadata: Metadata(), tintColor: ListColor.blue.color
             ),
-            secondaryIntent: SnoozeAlarmIntent(reminderID: alert.reminderId, occurrence: alert.occurrence)
+            secondaryIntent: SnoozeAlarmIntent(alert)
         )
     }
 }
@@ -74,19 +74,22 @@ struct SnoozeAlarmIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Plus tard"
     static let isDiscoverable = false
 
+    @Parameter(title: "Alarme") var alarmID: String
     @Parameter(title: "Rappel") var reminderID: String
     @Parameter(title: "Échéance") var occurrence: String
 
     init() {}
 
-    init(reminderID: String, occurrence: String) {
-        self.reminderID = reminderID
-        self.occurrence = occurrence
+    init(_ alert: Alert) {
+        alarmID = alert.alarmID.uuidString
+        reminderID = alert.reminderId
+        occurrence = alert.occurrence
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        // Reprogrammer coupe aussi l'alarme qui sonne.
+        // Un bouton sur mesure ne coupe pas l'alarme : elle se tait avant tout le reste.
+        if let id = UUID(uuidString: alarmID) { try? AlarmManager.shared.stop(id: id) }
         await SystemAlertCenter.current?.model?.handle(.snooze(reminderID: reminderID, occurrence: occurrence))
         return .result()
     }

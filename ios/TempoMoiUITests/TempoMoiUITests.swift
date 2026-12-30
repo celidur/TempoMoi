@@ -279,8 +279,14 @@ final class TempoMoiUITests: XCTestCase {
         attachScreenshot("alarme")
         if !rang { print("** Alarme absente : \(springboard.debugDescription.prefix(3000))") }
         XCTAssert(rang)
+        print("** Alarme : \(later.debugDescription.prefix(1500))")
         later.tap()
-        XCTAssert(later.waitForNonExistence(timeout: 10))
+        let gone = later.waitForNonExistence(timeout: 10)
+        if !gone {
+            attachScreenshot("alarme-restante")
+            print("** Alarme restante : \(springboard.debugDescription.prefix(6000))")
+        }
+        XCTAssert(gone)
         XCTAssertNotEqual(app.state, .runningForeground)
 
         app.activate()
