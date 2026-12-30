@@ -112,13 +112,20 @@ final class TempoMoiUITests: XCTestCase {
         let banner = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'NotificationShortLookView'")).firstMatch
         XCTAssert(banner.waitForExistence(timeout: 150))
-        banner.press(forDuration: 1.5)
         let done = springboard.buttons["Fait"].firstMatch
-        if !done.waitForExistence(timeout: 5) {
-            // La bannière a pu partir pendant l'appui : l'alerte reste dans le centre de notifications.
+        let onlyCenter = ProcessInfo.processInfo.environment["CENTRE"] != nil
+        if onlyCenter { _ = banner.waitForNonExistence(timeout: 60) } else { banner.press(forDuration: 1.5) }
+        if onlyCenter || !done.waitForExistence(timeout: 5) {
+            // La bannière a pu partir avant l'appui, qui touche alors l'écran d'accueil et y ouvre un menu.
+            print("** Rappel : centre de notifications, app \(app.state.rawValue), \(flat(springboard))")
+            attachScreenshot("rappel-sans-bouton")
+            XCUIDevice.shared.press(.home)
             let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
-            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
-            XCTAssert(banner.waitForExistence(timeout: 10))
+            let bottom = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8))
+            top.press(forDuration: 0.1, thenDragTo: bottom)
+            let kept = banner.waitForExistence(timeout: 10)
+            if !kept { print("** Rappel absent du centre : \(flat(springboard))") }
+            XCTAssert(kept)
             banner.press(forDuration: 1.5)
         }
         XCTAssert(done.waitForExistence(timeout: 10))
@@ -378,6 +385,50 @@ final class TempoMoiUITests: XCTestCase {
     private func allowIfAsked(_ springboard: XCUIApplication) {
         let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'Autoriser'}")).firstMatch
         if allow.waitForExistence(timeout: 10) { allow.tap() }
+    }
+
+    /// Sur une seule ligne : le journal de GitHub ne garde que celles qui commencent par « ** ».
+    private func flat(_ app: XCUIApplication) -> String {
+        String(app.debugDescription.split(separator: "\n").filter { $0.contains("label") || $0.contains("identifier") }
+            .joined(separator: " | ").prefix(5000))
+    }
+
+    func testGameTextGrowsWithTheSystemSize() throws {
+        for size in ["L", "XXXL", "AccessibilityXXXL"] {
+            let app = launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)")
+            openLists(in: app)
+            app.buttons["Créer une liste"].tap()
+            createList("Matin", type: "Routine", in: app)
+            addItems(["Un", "Deux", "Trois"], in: app)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.tabBars.buttons["Aujourd’hui"].tap()
+            app.buttons["Réglages"].tap()
+            let game = app.switches["Mode jeu"]
+            for _ in 0..<4 where !(game.exists && game.isHittable) { app.swipeUp() }
+            game.switches.firstMatch.tap()
+            app.buttons["Enregistrer"].tap()
+            XCTAssert(app.tabBars.buttons["Jeu"].waitForExistence(timeout: 5))
+            app.tabBars.buttons["Listes"].tap()
+            app.staticTexts["Matin"].firstMatch.tap()
+            for item in ["Un", "Deux", "Trois"] {
+                let line = row(item, "À faire", in: app)
+                XCTAssert(line.waitForExistence(timeout: 5))
+                for _ in 0..<3 where !line.isHittable { app.swipeUp() }
+                line.tap()
+                XCTAssert(row(item, "Terminé", in: app).waitForExistence(timeout: 5))
+            }
+            app.tabBars.buttons["Jeu"].tap()
+            XCTAssert(app.staticTexts["70 points"].waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            for page in 0..<3 {
+                for text in app.staticTexts.allElementsBoundByIndex {
+                    print("** Taille \(size) page \(page) : \(text.frame.height.rounded()) \(text.label)")
+                }
+                attachScreenshot("jeu-\(size)-\(page)")
+                app.swipeUp()
+            }
+            app.terminate()
+        }
     }
 
     private func openLists(in app: XCUIApplication) {
