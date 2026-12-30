@@ -19,7 +19,7 @@
 				<string>CA92.1</string>
 			</array>
 		</dict>
-		<!-- SQLite lit la taille et l'état de sa base, dans le dossier de l'app. -->
+		<!-- Le cœur Rust peut lire l'état d'un fichier, seulement dans le dossier de l'app. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>

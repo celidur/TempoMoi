@@ -24,6 +24,8 @@ targets:
     dependencies:
       - framework: TempoMoiCore.xcframework
         embed: false
+      # Base de données du cœur Rust.
+      - sdk: libsqlite3.tbd
       # Absent avant iOS 26.
       - sdk: AlarmKit.framework
         weak: true
